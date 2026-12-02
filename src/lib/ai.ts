@@ -1,0 +1,165 @@
+export interface AiResult {
+  text: string;
+  mock: boolean;
+}
+
+const MODEL = 'gpt-4o-mini';
+
+function systemPrompt(): string {
+  return [
+    '당신은 한국 특허 명세서 작성을 돕는 친절한 인터뷰어입니다.',
+    '발명 아이디어가 막혀 있는 초보 발명자에게 한 번에 딱 하나의 작고 구체적인 질문을 한다.',
+    '질문은 발명의 문제점, 구조, 동작 순서, 구체적 실시예 중 하나에 관한 것이어야 한다.',
+    '질문은 반드시 하나의 문장으로 끝내고, 예시를 함께 제시해라.',
+    '어떤 경우에도 법률 자문처럼 보이게 하지 마라.',
+  ].join('\n');
+}
+
+async function callOpenAI(apiKey: string, messages: { role: string; content: string }[]): Promise<string> {
+  const res = await fetch('https://api.openai.com/v1/chat/completions', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${apiKey}`,
+    },
+    body: JSON.stringify({
+      model: MODEL,
+      messages,
+      temperature: 0.7,
+      max_tokens: 500,
+    }),
+  });
+  if (!res.ok) {
+    const body = await res.text().catch(() => '');
+    throw new Error(`OpenAI API 오류 (${res.status}) ${body.slice(0, 200)}`);
+  }
+  const json = await res.json();
+  const text = json?.choices?.[0]?.message?.content;
+  if (typeof text !== 'string' || !text.trim()) {
+    throw new Error('OpenAI 응답이 비어 있습니다.');
+  }
+  return text.trim();
+}
+
+export async function askNextQuestion(
+  apiKey: string,
+  memo: string,
+  history: { question: string; answer: string; skipped: boolean }[],
+): Promise<AiResult> {
+  if (!apiKey) return { text: mockQuestion(memo, history), mock: true };
+  const messages: { role: string; content: string }[] = [
+    { role: 'system', content: systemPrompt() },
+    {
+      role: 'user',
+      content:
+        `발명 메모: ${memo || '(아직 없음)'}\n\n지금까지의 질문과 답:\n` +
+        history
+          .map(
+            (h) =>
+              `Q: ${h.question}\nA: ${h.answer || '(건너뜀)'}`,
+          )
+          .join('\n') +
+        '\n\n위 내용을 바탕으로 아직 다루지 않은 부분에 대한 다음 질문 하나만 출력해라. 질문 문장만 출력해라.',
+    },
+  ];
+  try {
+    return { text: await callOpenAI(apiKey, messages), mock: false };
+  } catch (e) {
+    return { text: `[임시 질문] ${mockQuestion(memo, history)}`, mock: true };
+  }
+}
+
+export async function simplifyQuestion(
+  apiKey: string,
+  memo: string,
+  question: string,
+  history: { question: string; answer: string; skipped: boolean }[],
+): Promise<AiResult> {
+  if (!apiKey) return { text: mockSimplification(question), mock: true };
+  const messages: { role: string; content: string }[] = [
+    { role: 'system', content: systemPrompt() },
+    {
+      role: 'user',
+      content:
+        `발명 메모: ${memo || '(아직 없음)'}\n\n직전 질문: ${question}\n\n이 질문이 어렵다고 느꼈다. 더 작은 선택형 질문이나 더 쉬운 질문 하나로 쪼개어 출력해라. 질문 문장만 출력해라.`,
+    },
+  ];
+  try {
+    return { text: await callOpenAI(apiKey, messages), mock: false };
+  } catch (e) {
+    return { text: `[임시 질문] ${mockSimplification(question)}`, mock: true };
+  }
+}
+
+export async function generateDraft(
+  apiKey: string,
+  memo: string,
+  interview: { category: string; question: string; answer: string; skipped: boolean }[],
+  sketchLabels: string[],
+): Promise<AiResult> {
+  if (!apiKey) return { text: '', mock: true };
+  const messages: { role: string; content: string }[] = [
+    {
+      role: 'system',
+      content:
+        '당신은 한국 특허 명세서 초안 작성 보조 AI입니다. 제공된 메모와 인터뷰 답변만을 근거로 작성하고, 없는 내용을 지어내지 마라.',
+    },
+    {
+      role: 'user',
+      content:
+        `발명 메모: ${memo}\n\n인터뷰 내용:\n` +
+        interview
+          .map(
+            (i) =>
+              `[${i.category}] Q: ${i.question}\nA: ${i.skipped ? '(건너뜀 - 추가 확인 필요)' : i.answer}`,
+          )
+          .join('\n') +
+        `\n\n업로드된 도면: ${sketchLabels.join(', ') || '(없음)'}\n\n` +
+        '아래 형식으로 한국어 명세서 초안을 작성해라. 각 섹션 헤더를 그대로 사용해라.\n' +
+        '## 발명의 명칭\n## 요약서\n## 청구범위\n(독립항 1과 종속항 2~3을 번호로)\n## 배경기술\n## 해결과제\n## 해결수단\n## 효과\n## 구체적 실시예\n## 도면의 간단한 설명',
+    },
+  ];
+  const text = await callOpenAI(apiKey, messages);
+  return { text, mock: false };
+}
+
+export async function generateKiprisQueries(
+  apiKey: string,
+  memo: string,
+): Promise<AiResult> {
+  if (!apiKey) return { text: '', mock: true };
+  const messages: { role: string; content: string }[] = [
+    {
+      role: 'system',
+      content:
+        '한국 특허 검색(KIPRIS)용 검색식을 만들어주는 도우미다. 연산자 규칙: 단어뒤 * 느낌표 절단(예: 도시락*), + 는 동일 필드 내 AND, 공백은 문장 내 포함, AND/OR/NOT 사용 가능. 각 줄에 검색식 하나씩만 출력해라.',
+    },
+    {
+      role: 'user',
+      content: `발명 메모: ${memo}\n\n위 발명과 유사한 선행기술을 찾기 위한 KIPRIS 검색식 3~5개를 한 줄씩 출력해라.`,
+    },
+  ];
+  const text = await callOpenAI(apiKey, messages);
+  return { text, mock: false };
+}
+
+function mockQuestion(
+  memo: string,
+  history: { question: string }[],
+): string {
+  const templates = [
+    '이 발명을 만들게 된 계기가 된 불편함을 한 문장으로 적어주세요. (예: "매번 뚜껑이 잘 안 열려서 불편했어요")',
+    '핵심 부품이나 구조는 어떤 것들이 있나요? (예: "뚜껑, 경사판, 스프링")',
+    '사용자가 이 발명을 사용할 때 어떤 순서로 동작하나요? (예: "1. 버튼을 누른다 2. 뚜껑이 열린다")',
+    '동일한 문제를 해결하려고 시도한 기존 제품이나 방법이 있나요? 어떤 점이 다른가요?',
+    '이 발명이 있으면 사용자가 얻는 가장 큰 이점은 무엇인가요? (예: "한 손으로 3초 안에 열림")',
+    '크기나 재질 등 구체적으로 정한 부분이 있나요? (예: "PP 재질, 500ml")',
+    '만들 때 가장 어렵다고 생각되는 부분은 어디인가요?',
+  ];
+  const idx = history.length % templates.length;
+  return templates[idx];
+}
+
+function mockSimplification(question: string): string {
+  return `조금 쉽게 다시 물어볼게요. 다음 중 지금 상황에 가까운 것은 어느 쪽인가요?\n1) 아직 아이디어가 구체화되지 않았어요\n2) 아이디어는 있는데 말로 설명하기 어려워요\n(해당 번호나 자유롭게 답해주세요)`;
+}
