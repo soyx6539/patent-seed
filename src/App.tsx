@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CalendarClock } from 'lucide-react';
+import { CalendarClock, RotateCcw, ArrowLeft, ArrowRight } from 'lucide-react';
 import TopNav from '@/components/TopNav';
 import StepIndicator from '@/components/StepIndicator';
 import ApiKeyModal from '@/components/ApiKeyModal';
@@ -9,9 +9,8 @@ import KiprisStep from '@/components/KiprisStep';
 import DraftStep from '@/components/DraftStep';
 import FilingStep from '@/components/FilingStep';
 import SchedulerTab from '@/components/SchedulerTab';
-import { getApiKey, loadData, saveData } from '@/lib/storage';
-import { createProject } from '@/lib/storage';
-import type { AppData, Project } from '@/types';
+import { getApiKey, loadData, saveData, createProject } from '@/lib/storage';
+import { EMPTY_DRAFT, type AppData, type Project } from '@/types';
 
 const STEPS = [
   '메모 & 스케치',
@@ -94,17 +93,52 @@ export default function App() {
                   마지막 수정: {new Date(activeProject.updatedAt).toLocaleString('ko-KR')}
                 </p>
               </div>
-              <button
-                onClick={() => setShowSchedulerTab((v) => !v)}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold ${
-                  showSchedulerTab
-                    ? 'bg-emerald-600 text-white hover:bg-emerald-700'
-                    : 'border border-slate-300 text-slate-600 hover:bg-slate-50'
-                }`}
-              >
-                <CalendarClock className="h-3.5 w-3.5" />
-                3년 심사청구 스케줄러
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  onClick={() => {
+                    if (
+                      window.confirm(
+                        `'${activeProject.name}' 프로젝트의 이전 내용(메모, 스케치, 인터뷰, 명세서, 일정)을 모두 삭제하고 초기화할까요?`,
+                      )
+                    ) {
+                      onChangeActive({
+                        status: '작성 중',
+                        memo: '',
+                        sketches: [],
+                        interview: [],
+                        kiprisQueries: [],
+                        priorArt: [],
+                        differentiationNote: '',
+                        draft: { ...EMPTY_DRAFT, title: activeProject.name },
+                        filing: {
+                          applicationNumber: '',
+                          applicationDate: '',
+                          feePaid: false,
+                          completedSteps: {},
+                        },
+                      });
+                      setStep(0);
+                      setShowSchedulerTab(false);
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+                  title="이전 내용 모두 삭제하고 초기화"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  초기화
+                </button>
+                <button
+                  onClick={() => setShowSchedulerTab((v) => !v)}
+                  className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold ${
+                    showSchedulerTab
+                      ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                      : 'border border-slate-300 text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  <CalendarClock className="h-3.5 w-3.5" />
+                  3년 심사청구 스케줄러
+                </button>
+              </div>
             </div>
 
             {showSchedulerTab ? (
@@ -128,6 +162,26 @@ export default function App() {
                 {step === 2 && <KiprisStep project={activeProject} apiKey={apiKey} onChange={onChangeActive} />}
                 {step === 3 && <DraftStep project={activeProject} apiKey={apiKey} onChange={onChangeActive} />}
                 {step === 4 && <FilingStep project={activeProject} onChange={onChangeActive} />}
+
+                <div className="mt-6 flex items-center justify-between border-t border-slate-200 pt-4">
+                  <button
+                    onClick={() => setStep((s) => Math.max(0, s - 1))}
+                    disabled={step === 0}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    <ArrowLeft className="h-4 w-4" />
+                    이전 단계
+                  </button>
+                  {step < STEPS.length - 1 && (
+                    <button
+                      onClick={() => setStep((s) => Math.min(STEPS.length - 1, s + 1))}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-5 py-2 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700"
+                    >
+                      다음 단계 ({STEPS[step + 1]})
+                      <ArrowRight className="h-4 w-4" />
+                    </button>
+                  )}
+                </div>
               </>
             )}
           </>

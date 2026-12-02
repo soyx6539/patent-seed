@@ -102,6 +102,19 @@ export default function TopNav({
 
         <div className="ml-auto flex items-center gap-1.5">
           <button
+            onClick={() => {
+              const name = window.prompt('새 특허 프로젝트 이름을 입력하세요:', '새 발명 아이디어');
+              if (name && name.trim()) {
+                onCreateProject(name.trim());
+              }
+            }}
+            className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
+            title="빈 새 프로젝트 만들기"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            <span>새 프로젝트</span>
+          </button>
+          <button
             onClick={onOpenApiKey}
             className={`inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-semibold ${
               demoMode
