@@ -39,8 +39,8 @@ export function sampleProject(): Project {
       label: '도 1',
       name: '(샘플) 전체 외관 스케치.png',
       dataUrl:
-        'data:image/svg+xml;base64,' +
-        btoa(
+        'data:image/svg+xml;charset=utf-8,' +
+        encodeURIComponent(
           `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="260"><rect width="400" height="260" fill="#f0f9ff"/><rect x="90" y="70" width="220" height="130" rx="14" fill="#bae6fd" stroke="#0284c7" stroke-width="3"/><line x1="90" y1="120" x2="310" y2="120" stroke="#0284c7" stroke-width="3"/><line x1="200" y1="120" x2="200" y2="200" stroke="#0284c7" stroke-width="3"/><text x="150" y="105" font-size="18" fill="#0c4a6e" text-anchor="middle">뚜껑(눌러서 여닫기)</text><text x="145" y="165" font-size="16" fill="#0c4a6e" text-anchor="middle">밥 칸</text><text x="255" y="165" font-size="16" fill="#0c4a6e" text-anchor="middle">반찬 칸</text><text x="330" y="40" font-size="14" fill="#0369a1">도 1</text></svg>`,
         ),
     },
@@ -49,8 +49,8 @@ export function sampleProject(): Project {
       label: '도 2',
       name: '(샘플) 열림 동작 단면.png',
       dataUrl:
-        'data:image/svg+xml;base64,' +
-        btoa(
+        'data:image/svg+xml;charset=utf-8,' +
+        encodeURIComponent(
           `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="260"><rect width="400" height="260" fill="#f0fdf4"/><path d="M70 190 L180 90 L200 190 Z" fill="#bbf7d0" stroke="#16a34a" stroke-width="3"/><circle cx="210" cy="140" r="16" fill="#86efac" stroke="#16a34a" stroke-width="3"/><line x1="210" y1="60" x2="210" y2="220" stroke="#16a34a" stroke-width="2" stroke-dasharray="6 4"/><text x="120" y="230" font-size="15" fill="#14532d" text-anchor="middle">경사 안내면</text><text x="260" y="90" font-size="15" fill="#14532d">히지 구슬</text><text x="330" y="40" font-size="14" fill="#166534">도 2</text></svg>`,
         ),
     },
