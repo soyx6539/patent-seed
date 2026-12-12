@@ -250,21 +250,35 @@ function emptyData(): AppData {
   return { projects: [sample], activeProjectId: sample.id };
 }
 
-export function loadData(): AppData {
+function preserveCorruptPayload(raw: string): void {
+  // Keep the unreadable payload available for manual recovery instead of
+  // letting the first autosave silently replace it with sample data. A
+  // different later corruption goes to a timestamped key so it never
+  // overwrites the first preserved payload.
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const backupKey = `${STORAGE_KEY}:corrupt-backup`;
+    const existing = localStorage.getItem(backupKey);
+    if (existing === raw) return;
+    const key = existing ? `${backupKey}:${new Date().toISOString()}` : backupKey;
+    localStorage.setItem(key, raw);
+  } catch {
+    // The sample fallback is still safer than crashing on startup.
+  }
+}
+
+export function loadData(): AppData {
+  let raw: string | null = null;
+  try {
+    raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return emptyData();
     const normalized = normalizeAppData(JSON.parse(raw) as unknown);
     if (normalized) return normalized;
-    // Keep the unreadable payload available for manual recovery instead of
-    // letting the first autosave silently replace it with sample data.
-    try {
-      localStorage.setItem(`${STORAGE_KEY}:corrupt-backup`, raw);
-    } catch {
-      // The sample fallback below is still safer than crashing on startup.
-    }
+    preserveCorruptPayload(raw);
     return emptyData();
   } catch {
+    // JSON.parse failures land here too; preserve the raw string verbatim
+    // before App's autosave can overwrite it with sample data.
+    if (raw) preserveCorruptPayload(raw);
     return emptyData();
   }
 }
