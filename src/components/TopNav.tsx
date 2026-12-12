@@ -44,7 +44,6 @@ export default function TopNav({
   onOpenApiKey,
 }: Props) {
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [mobileOpen, setMobileOpen] = useState(false);
   const [newName, setNewName] = useState('');
 
   const handleImportFile = async (file: File | undefined) => {

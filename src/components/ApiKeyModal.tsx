@@ -34,8 +34,9 @@ export default function ApiKeyModal({ open, onClose }: Props) {
         </div>
         <div className="px-5 py-4 space-y-4">
           <p className="text-sm text-slate-600 leading-relaxed">
-            API 키는 이 브라우저의 로컬 저장소에만 저장되며, 어디로도 전송되지 않습니다.
-            OpenAI API 호출 시에만 직접 사용됩니다.
+            API 키는 이 브라우저의 로컬 저장소에 저장됩니다. AI 기능을 사용할 때는
+            API 키와 발명 메모·인터뷰 내용이 OpenAI로 전송됩니다. 공용 PC에서는
+            사용하지 말고, OpenAI에서 사용 한도를 설정해 두는 것을 권장합니다.
           </p>
           <input
             type="password"

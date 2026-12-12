@@ -9,7 +9,7 @@ import KiprisStep from '@/components/KiprisStep';
 import DraftStep from '@/components/DraftStep';
 import FilingStep from '@/components/FilingStep';
 import SchedulerTab from '@/components/SchedulerTab';
-import { getApiKey, loadData, saveData, createProject } from '@/lib/storage';
+import { exportBackup, getApiKey, loadData, saveData, createProject } from '@/lib/storage';
 import { EMPTY_DRAFT, type AppData, type Project } from '@/types';
 
 const STEPS = [
@@ -26,9 +26,10 @@ export default function App() {
   const [showSchedulerTab, setShowSchedulerTab] = useState(false);
   const [apiKeyModal, setApiKeyModal] = useState(false);
   const [apiKeyVersion, setApiKeyVersion] = useState(0);
+  const [saveFailed, setSaveFailed] = useState(false);
 
   useEffect(() => {
-    saveData(data);
+    setSaveFailed(!saveData(data));
   }, [data]);
 
   const activeProject = useMemo(
@@ -82,6 +83,20 @@ export default function App() {
       />
 
       <main className="mx-auto max-w-5xl px-4 py-5 pb-16">
+        {saveFailed && (
+          <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
+            <p>
+              <strong>저장에 실패했어요.</strong> 브라우저 저장 공간이 부족할 수 있습니다.
+              스케치를 줄이거나 지금 백업을 내려받아 주세요.
+            </p>
+            <button
+              onClick={() => exportBackup(data)}
+              className="shrink-0 rounded-xl bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-700"
+            >
+              JSON 백업 다운로드
+            </button>
+          </div>
+        )}
         {activeProject ? (
           <>
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
@@ -114,6 +129,7 @@ export default function App() {
                           applicationNumber: '',
                           applicationDate: '',
                           feePaid: false,
+                          examRequested: false,
                           completedSteps: {},
                         },
                       });
@@ -142,7 +158,7 @@ export default function App() {
             </div>
 
             {showSchedulerTab ? (
-              <SchedulerTab project={activeProject} onChange={onChangeActive} onBack={() => setShowSchedulerTab(false)} />
+              <SchedulerTab key={activeProject.id} project={activeProject} onChange={onChangeActive} onBack={() => setShowSchedulerTab(false)} />
             ) : (
               <>
                 <div className="mb-4 rounded-2xl border border-slate-200 bg-white p-2 shadow-sm">
@@ -155,13 +171,13 @@ export default function App() {
                     }}
                   />
                 </div>
-                {step === 0 && <MemoSketchStep project={activeProject} onChange={onChangeActive} />}
+                {step === 0 && <MemoSketchStep key={activeProject.id} project={activeProject} onChange={onChangeActive} />}
                 {step === 1 && (
-                  <InterviewStep project={activeProject} apiKey={apiKey} onChange={onChangeActive} />
+                  <InterviewStep key={activeProject.id} project={activeProject} apiKey={apiKey} onChange={onChangeActive} />
                 )}
-                {step === 2 && <KiprisStep project={activeProject} apiKey={apiKey} onChange={onChangeActive} />}
-                {step === 3 && <DraftStep project={activeProject} apiKey={apiKey} onChange={onChangeActive} />}
-                {step === 4 && <FilingStep project={activeProject} onChange={onChangeActive} />}
+                {step === 2 && <KiprisStep key={activeProject.id} project={activeProject} apiKey={apiKey} onChange={onChangeActive} />}
+                {step === 3 && <DraftStep key={activeProject.id} project={activeProject} apiKey={apiKey} onChange={onChangeActive} />}
+                {step === 4 && <FilingStep key={activeProject.id} project={activeProject} onChange={onChangeActive} />}
 
                 <div className="mt-6 flex items-center justify-between border-t border-slate-200 pt-4">
                   <button

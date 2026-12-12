@@ -1,4 +1,4 @@
-import type { AppData, Project } from '@/types';
+import type { AppData, Draft, Filing, InterviewCategory, Project, ProjectStatus } from '@/types';
 import { EMPTY_DRAFT } from '@/types';
 import { todayISO } from '@/lib/dates';
 
@@ -24,6 +24,7 @@ export function createProject(name: string): Project {
       applicationNumber: '',
       applicationDate: '',
       feePaid: false,
+      examRequested: false,
       completedSteps: {},
     },
   };
@@ -90,7 +91,7 @@ export function sampleProject(): Project {
   p.draft = {
     title: '한 손으로 여는 도시락통',
     summary:
-      '본 발명은 뚜껑을 여는 동작만으로 반찬 칸이 자동으로 벌어지는 도시락통에 관한 것으로, 힘이 약은 사용자도 한 손으로 손쉽게 개폐할 수 있도록 한다.',
+      '본 발명은 뚜껑을 여는 동작만으로 반찬 칸이 자동으로 벌어지는 도시락통에 관한 것으로, 힘이 약한 사용자도 한 손으로 손쉽게 개폐할 수 있도록 한다.',
     independentClaim:
       '1. 상부에 개폐 가능한 뚜껑과, 내부에 구획된 복수의 수납 칸을 포함하는 도시락통에 있어서,\n상기 뚜껑이 개방되는 동작에 연동하여 적어도 하나의 수납 칸이 경사 안내면을 따라 자동으로 벌어지는 것을 특징으로 하는 도시락통.',
     dependentClaims: [
@@ -98,7 +99,7 @@ export function sampleProject(): Project {
       '3. 제1항에 있어서, 상기 수납 칸 사이에 비점푸성 개스킷이 구비되어 음식물이 칸 사이로 흐르지 않도록 한 것을 특징으로 하는 도시락통.',
     ],
     background:
-      '종래의 도시락통은 뚜껑 잠금장치를 두 손으로 눌러야 열리는 경우가 많아, 힘이 약은 사용자나 아동이 혼자 열기 어렵다.',
+      '종래의 도시락통은 뚜껑 잠금장치를 두 손으로 눌러야 열리는 경우가 많아, 힘이 약한 사용자나 아동이 혼자 열기 어렵다.',
     problem:
       '두 손을 사용해야 하는 종래 구조로 인해 한 손 사용자나 아동이 도시락통을 열기 어렵다는 문제가 있다.',
     solution:
@@ -113,6 +114,137 @@ export function sampleProject(): Project {
   return p;
 }
 
+const PROJECT_STATUSES: ProjectStatus[] = ['작성 중', '제출 준비 완료', '출원 완료'];
+const INTERVIEW_CATEGORIES: InterviewCategory[] = ['문제', '구조', '동작', '실시예'];
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+function asString(value: unknown, fallback = ''): string {
+  return typeof value === 'string' ? value : fallback;
+}
+function asBoolean(value: unknown, fallback = false): boolean {
+  return typeof value === 'boolean' ? value : fallback;
+}
+function asArray(value: unknown): unknown[] {
+  return Array.isArray(value) ? value : [];
+}
+function asId(value: unknown): string {
+  return typeof value === 'string' && value.trim() ? value : crypto.randomUUID();
+}
+
+function normalizeDraft(raw: unknown, title: string): Draft {
+  const d = isRecord(raw) ? raw : {};
+  const dependentClaims = asArray(d.dependentClaims).filter(
+    (claim): claim is string => typeof claim === 'string',
+  );
+  return {
+    title: asString(d.title, title),
+    summary: asString(d.summary),
+    independentClaim: asString(d.independentClaim),
+    dependentClaims: dependentClaims.length > 0 ? dependentClaims : ['', ''],
+    background: asString(d.background),
+    problem: asString(d.problem),
+    solution: asString(d.solution),
+    effect: asString(d.effect),
+    embodiment: asString(d.embodiment),
+    figureBrief: asString(d.figureBrief),
+  };
+}
+
+function normalizeFiling(raw: unknown): Filing {
+  const f = isRecord(raw) ? raw : {};
+  const completedSteps: Record<string, boolean> = {};
+  if (isRecord(f.completedSteps)) {
+    for (const [key, value] of Object.entries(f.completedSteps)) {
+      if (typeof value === 'boolean') completedSteps[key] = value;
+    }
+  }
+  return {
+    applicationNumber: asString(f.applicationNumber),
+    applicationDate: asString(f.applicationDate),
+    feePaid: asBoolean(f.feePaid),
+    examRequested: asBoolean(f.examRequested),
+    completedSteps,
+  };
+}
+
+/** Salvage a project from current or older/partial backup data. */
+export function normalizeProject(raw: unknown): Project | null {
+  if (!isRecord(raw)) return null;
+  const now = new Date().toISOString();
+  const name = asString(raw.name, '제목 없는 프로젝트').trim() || '제목 없는 프로젝트';
+  const status = PROJECT_STATUSES.includes(raw.status as ProjectStatus)
+    ? (raw.status as ProjectStatus)
+    : '작성 중';
+  return {
+    id: asId(raw.id),
+    name,
+    status,
+    createdAt: asString(raw.createdAt, now),
+    updatedAt: asString(raw.updatedAt, asString(raw.createdAt, now)),
+    memo: asString(raw.memo),
+    sketches: asArray(raw.sketches).flatMap((item, index) => {
+      if (!isRecord(item) || typeof item.dataUrl !== 'string' || !item.dataUrl) return [];
+      return [{
+        id: asId(item.id),
+        label: asString(item.label, `도 ${index + 1}`),
+        name: asString(item.name, `스케치 ${index + 1}`),
+        dataUrl: item.dataUrl,
+      }];
+    }),
+    interview: asArray(raw.interview).flatMap((item) => {
+      if (!isRecord(item) || typeof item.question !== 'string') return [];
+      const category = INTERVIEW_CATEGORIES.includes(item.category as InterviewCategory)
+        ? (item.category as InterviewCategory)
+        : '문제';
+      return [{
+        id: asId(item.id),
+        category,
+        question: item.question,
+        answer: asString(item.answer),
+        skipped: asBoolean(item.skipped),
+        simplified: asBoolean(item.simplified),
+      }];
+    }),
+    kiprisQueries: asArray(raw.kiprisQueries).filter(
+      (query): query is string => typeof query === 'string',
+    ),
+    priorArt: asArray(raw.priorArt).flatMap((item) => {
+      if (!isRecord(item)) return [];
+      return [{
+        id: asId(item.id),
+        name: asString(item.name),
+        similarity: asString(item.similarity),
+        difference: asString(item.difference),
+      }];
+    }),
+    differentiationNote: asString(raw.differentiationNote),
+    draft: normalizeDraft(raw.draft, name),
+    filing: normalizeFiling(raw.filing),
+  };
+}
+
+export function normalizeAppData(raw: unknown): AppData | null {
+  if (!isRecord(raw) || !Array.isArray(raw.projects)) return null;
+  const seen = new Set<string>();
+  const projects = raw.projects.flatMap((item) => {
+    const project = normalizeProject(item);
+    if (!project) return [];
+    // A duplicated id would make project selection and updates ambiguous.
+    while (seen.has(project.id)) project.id = crypto.randomUUID();
+    seen.add(project.id);
+    return [project];
+  });
+  if (projects.length === 0) return null;
+  const activeProjectId =
+    typeof raw.activeProjectId === 'string' && seen.has(raw.activeProjectId)
+      ? raw.activeProjectId
+      : projects[0].id;
+  return { projects, activeProjectId };
+}
+
+
 function emptyData(): AppData {
   const sample = sampleProject();
   return { projects: [sample], activeProjectId: sample.id };
@@ -122,20 +254,44 @@ export function loadData(): AppData {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return emptyData();
-    const parsed = JSON.parse(raw) as AppData;
-    if (!parsed.projects || parsed.projects.length === 0) return emptyData();
-    return parsed;
+    const normalized = normalizeAppData(JSON.parse(raw) as unknown);
+    if (normalized) return normalized;
+    // Keep the unreadable payload available for manual recovery instead of
+    // letting the first autosave silently replace it with sample data.
+    try {
+      localStorage.setItem(`${STORAGE_KEY}:corrupt-backup`, raw);
+    } catch {
+      // The sample fallback below is still safer than crashing on startup.
+    }
+    return emptyData();
   } catch {
     return emptyData();
   }
 }
 
-export function saveData(data: AppData): void {
+export function saveData(data: AppData): boolean {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    return true;
   } catch (e) {
     console.error('localStorage 저장 실패 (용량 초과 가능)', e);
+    return false;
   }
+}
+
+export function downloadRawBackup(): void {
+  const raw =
+    localStorage.getItem(STORAGE_KEY) ??
+    localStorage.getItem(`${STORAGE_KEY}:corrupt-backup`) ??
+    '{}';
+  downloadBlob(
+    new Blob([raw], { type: 'application/json' }),
+    `patentseed-원본백업-${todayISO()}.json`,
+  );
+}
+
+export function clearStoredData(): void {
+  localStorage.removeItem(STORAGE_KEY);
 }
 
 export function exportBackup(data: AppData): void {
@@ -146,22 +302,32 @@ export function exportBackup(data: AppData): void {
 }
 
 export function importBackup(json: string): AppData {
-  const parsed = JSON.parse(json) as AppData;
-  if (!parsed.projects || !Array.isArray(parsed.projects)) {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(json) as unknown;
+  } catch {
+    throw new Error('올바른 백업 파일이 아닙니다.');
+  }
+  const imported = normalizeAppData(parsed);
+  if (!imported) {
     throw new Error('올바른 백업 파일이 아닙니다.');
   }
   const current = loadData();
   const existingIds = new Set(current.projects.map((p) => p.id));
-  const merged = [
-    ...current.projects,
-    ...parsed.projects.filter((p) => !existingIds.has(p.id)),
-  ];
+  const additions = imported.projects.filter((p) => !existingIds.has(p.id));
   const data: AppData = {
-    projects: merged,
-    activeProjectId: parsed.activeProjectId ?? current.activeProjectId,
+    projects: [...current.projects, ...additions],
+    activeProjectId:
+      imported.activeProjectId && additions.some((p) => p.id === imported.activeProjectId)
+        ? imported.activeProjectId
+        : current.activeProjectId,
   };
-  saveData(data);
-  return data;
+  // Validate the merged result and only report success after it is stored.
+  const normalized = normalizeAppData(data);
+  if (!normalized || !saveData(normalized)) {
+    throw new Error('백업을 저장하지 못했습니다. 브라우저 저장 공간을 확인해 주세요.');
+  }
+  return normalized;
 }
 
 export function resetToSample(): AppData {
