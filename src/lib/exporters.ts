@@ -9,6 +9,8 @@ export interface Deadline {
   description: string;
   warn?: string;
   completed?: boolean;
+  /** Informational milestone (e.g. publication), not an action deadline. */
+  informational?: boolean;
 }
 
 export function getDeadlines(filing: Project['filing']): Deadline[] {
@@ -19,20 +21,21 @@ export function getDeadlines(filing: Project['filing']): Deadline[] {
       key: 'fee',
       label: '출원료 납부 기한',
       date: addDays(d, 1),
-      description: '출원일 다음 날까지 납부해야 합니다.',
+      description: '출원일 다음 날까지 납부해야 하는 기한입니다.',
       completed: filing.feePaid,
     },
     {
       key: 'open',
       label: '18개월 출원공개 예정일',
       date: addMonths(d, 18),
-      description: '출원일로부터 18개월 후 공개됩니다.',
+      description: '출원일로부터 18개월 후 공개 예정입니다. 행동 기한이 아니라 일정 안내입니다.',
+      informational: true,
     },
     {
       key: 'exam',
       label: '3년 심사청구 마감일',
       date: addYears(d, 3),
-      description: '미청구 시 취하 간주됩니다. 반드시 기한 내 심사청구 하세요.',
+      description: '출원일로부터 3년 안에 심사청구해야 합니다. 미청구 시 취하 간주될 수 있습니다.',
       warn: '미청구 시 취하 간주',
       completed: Boolean(filing.examRequested),
     },
