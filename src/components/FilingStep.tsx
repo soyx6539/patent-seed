@@ -62,7 +62,7 @@ export default function FilingStep({ project, onChange }: Props) {
             return (
               <li key={item.id}>
                 <button
-                  onClick={() => setStep(item.id, !checked)}
+                  onClick={() => setStep(item.id, !checked)} aria-pressed={checked}
                   className={`flex w-full items-center gap-2.5 rounded-xl border p-3 text-left text-sm transition-colors ${
                     checked
                       ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
@@ -92,18 +92,18 @@ export default function FilingStep({ project, onChange }: Props) {
         </h2>
         <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div>
-            <label className="text-xs font-bold text-slate-500">출원번호</label>
+            <label htmlFor="filing-number" className="text-xs font-bold text-slate-500">출원번호</label>
             <input
-              value={filing.applicationNumber}
+              id="filing-number" value={filing.applicationNumber}
               onChange={(e) => setFiling({ applicationNumber: e.target.value })}
               placeholder="예: 10-2026-0012345"
               className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
             />
           </div>
           <div>
-            <label className="text-xs font-bold text-slate-500">출원일</label>
+            <label htmlFor="filing-date" className="text-xs font-bold text-slate-500">출원일</label>
             <input
-              type="date"
+              id="filing-date" type="date"
               value={filing.applicationDate}
               max={todayISO()}
               onChange={(e) => setFiling({ applicationDate: e.target.value })}
@@ -113,7 +113,7 @@ export default function FilingStep({ project, onChange }: Props) {
           <div>
             <label className="text-xs font-bold text-slate-500">출원료 납부</label>
             <button
-              onClick={() => setFiling({ feePaid: !filing.feePaid })}
+              onClick={() => setFiling({ feePaid: !filing.feePaid })} aria-pressed={filing.feePaid}
               className={`mt-1 flex w-full items-center justify-center gap-2 rounded-xl border px-3 py-2 text-sm font-semibold ${
                 filing.feePaid
                   ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
@@ -171,7 +171,8 @@ export default function FilingStep({ project, onChange }: Props) {
           <ul className="mt-3 space-y-2">
             {deadlines.map((d) => {
               const days = daysUntil(d.date);
-              const overdue = !d.completed && days !== null && days < 0;
+              const overdue = !d.completed && !d.informational && days !== null && days < 0;
+            const passedInfo = Boolean(d.informational) && days !== null && days < 0;
               return (
                 <li
                   key={d.key}
@@ -195,10 +196,10 @@ export default function FilingStep({ project, onChange }: Props) {
                   </div>
                   <span
                     className={`shrink-0 rounded-full px-3 py-1 text-sm font-bold ${
-                      overdue ? 'bg-rose-600 text-white' : 'bg-emerald-600 text-white'
+                      overdue ? 'bg-rose-600 text-white' : passedInfo ? 'bg-slate-500 text-white' : 'bg-emerald-600 text-white'
                     }`}
                   >
-                    {d.completed ? '완료' : days === null ? '-' : ddayLabel(days)}
+                    {d.completed ? '완료' : passedInfo ? '공개 예정일 지남' : days === null ? '-' : ddayLabel(days)}
                   </span>
                 </li>
               );

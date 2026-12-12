@@ -36,6 +36,11 @@ export default function SchedulerTab({ project, onChange, onBack }: Props) {
           계산합니다. 심사청구 기한을 놓치면 특허가 <strong>취하 간주</strong>되니 반드시 기억해
           두세요.
         </p>
+        <ol className="mt-4 grid gap-2 text-xs leading-relaxed text-slate-600 sm:grid-cols-3">
+          <li className="rounded-xl bg-slate-50 p-3"><strong className="text-slate-900">출원 직후</strong><br />출원료를 기한 안에 납부해요.</li>
+          <li className="rounded-xl bg-slate-50 p-3"><strong className="text-slate-900">18개월 뒤</strong><br />출원 내용이 공개될 예정이에요. 행동 기한은 아니에요.</li>
+          <li className="rounded-xl bg-slate-50 p-3"><strong className="text-slate-900">3년 안에</strong><br />심사청구를 해야 심사가 시작돼요.</li>
+        </ol>
         <p className="mt-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-800">
           아래 날짜는 앱 계산값입니다. 주말·공휴일 보정과 우선권 등 특수 사정은 반영되지 않았으니,
           최종 기한은 특허로에서 반드시 확인해 주세요.
@@ -43,18 +48,18 @@ export default function SchedulerTab({ project, onChange, onBack }: Props) {
 
         <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div>
-            <label className="text-xs font-bold text-slate-500">출원번호</label>
+            <label htmlFor="filing-number" className="text-xs font-bold text-slate-500">출원번호</label>
             <input
-              value={filing.applicationNumber}
+              id="filing-number" value={filing.applicationNumber}
               onChange={(e) => setFiling({ applicationNumber: e.target.value })}
               placeholder="예: 10-2026-0012345"
               className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
             />
           </div>
           <div>
-            <label className="text-xs font-bold text-slate-500">출원일</label>
+            <label htmlFor="filing-date" className="text-xs font-bold text-slate-500">출원일</label>
             <input
-              type="date"
+              id="filing-date" type="date"
               value={filing.applicationDate}
               max={todayISO()}
               onChange={(e) => setFiling({ applicationDate: e.target.value })}
@@ -64,7 +69,7 @@ export default function SchedulerTab({ project, onChange, onBack }: Props) {
           <div>
             <label className="text-xs font-bold text-slate-500">출원료 납부</label>
             <button
-              onClick={() => setFiling({ feePaid: !filing.feePaid })}
+              onClick={() => setFiling({ feePaid: !filing.feePaid })} aria-pressed={filing.feePaid}
               className={`mt-1 w-full rounded-xl border px-3 py-2 text-sm font-semibold ${
                 filing.feePaid
                   ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
@@ -95,7 +100,8 @@ export default function SchedulerTab({ project, onChange, onBack }: Props) {
         <section className="space-y-3">
           {deadlines.map((d) => {
             const days = daysUntil(d.date);
-            const overdue = !d.completed && days !== null && days < 0;
+            const overdue = !d.completed && !d.informational && days !== null && days < 0;
+            const passedInfo = Boolean(d.informational) && days !== null && days < 0;
             return (
               <div
                 key={d.key}
@@ -119,10 +125,10 @@ export default function SchedulerTab({ project, onChange, onBack }: Props) {
                 <div className="text-right">
                   <span
                     className={`block rounded-full px-3 py-1 text-sm font-bold text-white ${
-                      overdue ? 'bg-rose-600' : 'bg-emerald-600'
+                      overdue ? 'bg-rose-600' : passedInfo ? 'bg-slate-500' : 'bg-emerald-600'
                     }`}
                   >
-                    {d.completed ? '완료' : days === null ? '-' : ddayLabel(days)}
+                    {d.completed ? '완료' : passedInfo ? '공개 예정일 지남' : days === null ? '-' : ddayLabel(days)}
                   </span>
                 </div>
               </div>
@@ -138,7 +144,7 @@ export default function SchedulerTab({ project, onChange, onBack }: Props) {
         </section>
       ) : (
         <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-8 text-center text-sm text-slate-500">
-          출원일을 입력하면 D-Day 카운트다운이 표시됩니다.
+          아직 출원일이 없어요. 출원일을 입력하면 출원료·공개·심사청구 날짜와 D-Day가 표시됩니다.
         </div>
       )}
     </div>
