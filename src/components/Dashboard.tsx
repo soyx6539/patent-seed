@@ -1,7 +1,8 @@
-import { useState } from 'react';
-import { CalendarClock, Download, KeyRound, Play, Plus, Upload, AlertTriangle } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { CalendarClock, Download, KeyRound, Play, Plus, Trash2, Upload, AlertTriangle } from 'lucide-react';
 import type { AppData, Project } from '@/types';
 import StatusBadge from '@/components/StatusBadge';
+import DeleteProjectsModal from '@/components/DeleteProjectsModal';
 import { STEP_LABELS, nearestDeadline, nextStepIndex, progressPercent, stepCompletion } from '@/lib/progress';
 import { ddayLabel, formatKDate } from '@/lib/dates';
 import { exportBackup, importBackup } from '@/lib/storage';
@@ -17,11 +18,28 @@ interface Props {
   onOpenApiKey: () => void;
   onImportData: () => void;
   onOpenHelp: () => void;
+  onDeleteProjects: (ids: string[]) => void;
 }
 
-export default function Dashboard({ data, activeProject, demoMode, onSelectProject, onCreateProject, onContinue, onOpenScheduler, onOpenApiKey, onImportData, onOpenHelp }: Props) {
+export default function Dashboard({ data, activeProject, demoMode, onSelectProject, onCreateProject, onContinue, onOpenScheduler, onOpenApiKey, onImportData, onOpenHelp, onDeleteProjects }: Props) {
   const [newName, setNewName] = useState('');
   const [message, setMessage] = useState('');
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [pendingDelete, setPendingDelete] = useState<Project[] | null>(null);
+  useEffect(() => {
+    setSelectedIds((ids) => ids.filter((id) => data.projects.some((p) => p.id === id)));
+  }, [data.projects]);
+  const toggleSelected = (id: string, checked: boolean) =>
+    setSelectedIds((ids) => checked ? [...new Set([...ids, id])] : ids.filter((x) => x !== id));
+  const allSelected = data.projects.length > 0 && selectedIds.length === data.projects.length;
+  const confirmDelete = () => {
+    if (!pendingDelete?.length) return;
+    const ids = pendingDelete.map((p) => p.id);
+    onDeleteProjects(ids);
+    setSelectedIds((cur) => cur.filter((id) => !ids.includes(id)));
+    setMessage(`프로젝트 ${ids.length}개를 삭제했어요.`);
+    setPendingDelete(null);
+  };
   const nearest = nearestDeadline(data.projects);
   const create = () => { if (newName.trim()) { onCreateProject(newName.trim()); setNewName(''); } };
   const handleImport = async (file: File | undefined) => {
@@ -68,7 +86,28 @@ export default function Dashboard({ data, activeProject, demoMode, onSelectProje
       </section>
 
       <section aria-label="프로젝트 목록">
-        <h2 className="mb-3 font-bold text-slate-900">내 프로젝트 ({data.projects.length})</h2>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-bold text-slate-900">내 프로젝트 ({data.projects.length})</h2>
+          {data.projects.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 font-semibold text-slate-700 hover:bg-slate-50">
+                <input type="checkbox" aria-label="모든 프로젝트 선택" checked={allSelected}
+                  onChange={(e) => setSelectedIds(e.target.checked ? data.projects.map((p) => p.id) : [])}
+                  className="h-4 w-4 accent-rose-600" />
+                전체 선택
+              </label>
+              <span role="status" className="font-semibold text-slate-500">{selectedIds.length}개 선택됨</span>
+              {selectedIds.length > 0 && (
+                <button onClick={() => setSelectedIds([])} className="rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 font-semibold text-slate-700 hover:bg-slate-50">선택 해제</button>
+              )}
+              <button disabled={selectedIds.length === 0}
+                onClick={() => setPendingDelete(data.projects.filter((p) => selectedIds.includes(p.id)))}
+                className="inline-flex items-center gap-1 rounded-xl bg-rose-600 px-2.5 py-1.5 font-bold text-white hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-40">
+                <Trash2 className="h-3.5 w-3.5" />선택 삭제{selectedIds.length > 0 ? ` (${selectedIds.length})` : ''}
+              </button>
+            </div>
+          )}
+        </div>
         {data.projects.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-slate-500">아직 프로젝트가 없어요. 위에서 새 프로젝트를 만들어 시작해 보세요.</div>
         ) : (
@@ -76,9 +115,19 @@ export default function Dashboard({ data, activeProject, demoMode, onSelectProje
             {data.projects.map((p) => {
               const done = stepCompletion(p); const pct = progressPercent(p); const next = nextStepIndex(p);
               const isActive = p.id === activeProject?.id;
+              const isSelected = selectedIds.includes(p.id);
               return (
-                <li key={p.id} className={`rounded-2xl border bg-white p-4 shadow-sm ${isActive ? 'border-emerald-400 ring-1 ring-emerald-200' : 'border-slate-200'}`}>
-                  <div className="flex items-start justify-between gap-2"><h3 className="font-bold text-slate-900">{p.name}</h3><StatusBadge status={p.status} /></div>
+                <li key={p.id} className={`rounded-2xl border p-4 shadow-sm ${isSelected ? 'border-rose-400 bg-rose-50/60 ring-1 ring-rose-200' : isActive ? 'border-emerald-400 bg-white ring-1 ring-emerald-200' : 'border-slate-200 bg-white'}`}>
+                  <div className="flex items-start justify-between gap-2">
+                    <label className="flex min-w-0 cursor-pointer items-start gap-2">
+                      <input type="checkbox" aria-label={`${p.name} 프로젝트 선택`} checked={isSelected}
+                        onClick={(e) => e.stopPropagation()}
+                        onChange={(e) => toggleSelected(p.id, e.target.checked)}
+                        className="mt-1 h-4 w-4 shrink-0 accent-rose-600" />
+                      <h3 className="font-bold text-slate-900">{p.name}</h3>
+                    </label>
+                    <StatusBadge status={p.status} />
+                  </div>
                   <p className="mt-1 text-xs text-slate-500">마지막 수정: {new Date(p.updatedAt).toLocaleString('ko-KR')}</p>
                   <div className="mt-3" aria-label={`진행률 ${pct}%`}>
                     <div className="flex justify-between text-xs text-slate-500"><span>{done.filter(Boolean).length}/{STEP_LABELS.length} 단계 완료</span><span>{pct}%</span></div>
@@ -90,6 +139,11 @@ export default function Dashboard({ data, activeProject, demoMode, onSelectProje
                     <button onClick={() => { onSelectProject(p.id); onContinue(p, next); }} className="rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700">이어서 하기</button>
                     <button onClick={() => { onSelectProject(p.id); onOpenScheduler(p); }} className="rounded-xl border border-slate-300 px-3 py-1.5 text-xs font-semibold hover:bg-slate-50">스케줄러</button>
                     {isActive && <span className="self-center text-xs font-semibold text-emerald-700">현재 선택됨</span>}
+                    <button onClick={(e) => { e.stopPropagation(); setPendingDelete([p]); }}
+                      aria-label={`${p.name} 프로젝트 삭제`}
+                      className="ml-auto inline-flex items-center gap-1 rounded-xl border border-rose-300 bg-white px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500">
+                      <Trash2 className="h-3.5 w-3.5" />삭제
+                    </button>
                   </div>
                 </li>
               );
@@ -97,6 +151,8 @@ export default function Dashboard({ data, activeProject, demoMode, onSelectProje
           </ul>
         )}
       </section>
+      <DeleteProjectsModal projects={pendingDelete} onCancel={() => setPendingDelete(null)}
+        onConfirm={confirmDelete} onExportBackup={() => exportBackup(data)} />
     </div>
   );
 }

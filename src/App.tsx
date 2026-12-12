@@ -43,10 +43,19 @@ export default function App() {
     setData((d) => ({ projects: [...d.projects, p], activeProjectId: p.id }));
     setStep(0); setView('work');
   };
-  const deleteProject = (id: string) => setData((d) => {
-    const projects = d.projects.filter((p) => p.id !== id);
-    return { projects, activeProjectId: d.activeProjectId === id ? projects[0]?.id ?? null : d.activeProjectId };
+  const deleteProjects = (ids: string[]) => setData((d) => {
+    const remaining = d.projects.filter((p) => !ids.includes(p.id));
+    if (remaining.length === 0) {
+      const fresh = createProject('새 프로젝트');
+      return { projects: [fresh], activeProjectId: fresh.id };
+    }
+    return {
+      projects: remaining,
+      activeProjectId: d.activeProjectId && remaining.some((p) => p.id === d.activeProjectId)
+        ? d.activeProjectId : remaining[0].id,
+    };
   });
+  const deleteProject = (id: string) => deleteProjects([id]);
   const openApiKey = () => { setApiKeyModal(true); setApiKeyVersion((v) => v + 1); };
 
   return (
@@ -67,7 +76,7 @@ export default function App() {
             onSelectProject={selectProject} onCreateProject={createAndOpen}
             onContinue={(_p, s) => { setStep(s); setView('work'); }}
             onOpenScheduler={() => setView('scheduler')} onOpenApiKey={openApiKey}
-            onImportData={() => setData(loadData())} onOpenHelp={() => setView('help')} />
+            onImportData={() => setData(loadData())} onOpenHelp={() => setView('help')} onDeleteProjects={deleteProjects} />
         )}
         {view === 'help' && <HelpView />}
         {view === 'settings' && (

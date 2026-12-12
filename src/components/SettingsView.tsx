@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Download, KeyRound, RotateCcw, Trash2, Upload } from 'lucide-react';
 import type { AppData, Project, ProjectStatus } from '@/types';
 import { exportBackup, importBackup, resetToSample } from '@/lib/storage';
+import DeleteProjectsModal from '@/components/DeleteProjectsModal';
 
 interface Props {
   data: AppData; activeProject: Project | null; demoMode: boolean; aiProviderLabel?: string; aiModel?: string;
@@ -12,6 +13,7 @@ interface Props {
 const STATUSES: ProjectStatus[] = ['작성 중','제출 준비 완료','출원 완료'];
 export default function SettingsView({ data, activeProject, demoMode, aiProviderLabel = 'AI', aiModel, onOpenApiKey, onImportData, onUpdateProject, onDeleteProject }: Props) {
   const [message, setMessage] = useState('');
+  const [pendingDelete, setPendingDelete] = useState<Project[] | null>(null);
   const handleImport = async (file: File | undefined) => {
     if (!file) return;
     try { importBackup(await file.text()); onImportData(); setMessage('백업을 불러왔어요.'); }
@@ -47,10 +49,16 @@ export default function SettingsView({ data, activeProject, demoMode, aiProvider
         <h2 className="font-bold text-rose-900">주의가 필요한 작업</h2>
         <p className="mt-1 text-sm text-rose-800">삭제와 초기화는 되돌리기 어려워요. 먼저 JSON 백업을 내려받아 두세요.</p>
         <div className="mt-3 flex flex-wrap gap-2">
-          {activeProject && data.projects.length > 1 && <button onClick={() => { if (window.confirm(`"${activeProject.name}" 프로젝트를 삭제할까요?`)) onDeleteProject(activeProject.id); }} className="inline-flex items-center gap-1.5 rounded-xl border border-rose-300 bg-white px-4 py-2 text-sm font-semibold text-rose-700 hover:bg-rose-100"><Trash2 className="h-4 w-4" />현재 프로젝트 삭제</button>}
+          {activeProject && <button onClick={() => setPendingDelete([activeProject])} className="inline-flex items-center gap-1.5 rounded-xl border border-rose-300 bg-white px-4 py-2 text-sm font-semibold text-rose-700 hover:bg-rose-100"><Trash2 className="h-4 w-4" />현재 프로젝트 삭제</button>}
           <button onClick={() => { if (window.confirm('모든 데이터를 지우고 샘플 프로젝트로 초기화할까요? 먼저 백업을 내려받았는지 확인해 주세요.')) { resetToSample(); onImportData(); } }} className="inline-flex items-center gap-1.5 rounded-xl border border-rose-300 bg-white px-4 py-2 text-sm font-semibold text-rose-700 hover:bg-rose-100"><RotateCcw className="h-4 w-4" />샘플로 초기화</button>
         </div>
       </section>
+      <DeleteProjectsModal projects={pendingDelete} onCancel={() => setPendingDelete(null)}
+        onExportBackup={() => exportBackup(data)}
+        onConfirm={() => {
+          if (pendingDelete?.length) { onDeleteProject(pendingDelete[0].id); setMessage('현재 프로젝트를 삭제했어요.'); }
+          setPendingDelete(null);
+        }} />
     </div>
   );
 }
