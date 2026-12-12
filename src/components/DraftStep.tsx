@@ -3,15 +3,16 @@ import { useState } from 'react';
 import type { Draft, Project } from '@/types';
 import { validateDraft } from '@/lib/validation';
 import { downloadDoc, downloadMarkdown } from '@/lib/exporters';
-import { generateDraft } from '@/lib/ai';
+import { generateDraft, type AiConfig } from '@/lib/ai';
+import { AI_PROVIDER_LABELS } from '@/lib/storage';
 
 interface Props {
   project: Project;
-  apiKey: string;
+  aiConfig: AiConfig;
   onChange: (patch: Partial<Project>) => void;
 }
 
-export default function DraftStep({ project, apiKey, onChange }: Props) {
+export default function DraftStep({ project, aiConfig, onChange }: Props) {
   const [loading, setLoading] = useState(false);
   const issues = validateDraft(project.draft, project.sketches);
   const draft = project.draft;
@@ -20,14 +21,14 @@ export default function DraftStep({ project, apiKey, onChange }: Props) {
     onChange({ draft: { ...draft, ...patch } });
 
   const autoGenerate = async () => {
-    if (!apiKey) {
-      alert('AI 초안 생성은 OpenAI API 키가 있을 때 사용할 수 있습니다. 설정에서 키를 등록해 주세요.');
+    if (!aiConfig.apiKey) {
+      alert(`AI 초안 생성은 ${AI_PROVIDER_LABELS[aiConfig.provider]} API 키가 있을 때 사용할 수 있습니다. 설정에서 키를 등록해 주세요.`);
       return;
     }
     setLoading(true);
     try {
       const res = await generateDraft(
-        apiKey,
+        aiConfig,
         project.memo,
         project.interview.map((i) => ({
           category: i.category,

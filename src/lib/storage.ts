@@ -4,6 +4,28 @@ import { todayISO } from '@/lib/dates';
 
 const STORAGE_KEY = 'patentseed:data:v1';
 const API_KEY_STORAGE = 'patentseed:openai-key';
+const GEMINI_KEY_STORAGE = 'patentseed:gemini-key';
+const AI_PROVIDER_STORAGE = 'patentseed:ai-provider';
+const OPENAI_MODEL_STORAGE = 'patentseed:openai-model';
+const GEMINI_MODEL_STORAGE = 'patentseed:gemini-model';
+
+export type AiProvider = 'openai' | 'gemini';
+
+export interface AiConfig {
+  provider: AiProvider;
+  apiKey: string;
+  model: string;
+}
+
+export const AI_PROVIDER_LABELS: Record<AiProvider, string> = {
+  openai: 'OpenAI',
+  gemini: 'Gemini',
+};
+
+export const DEFAULT_AI_MODELS: Record<AiProvider, string> = {
+  openai: 'gpt-4o-mini',
+  gemini: 'gemini-2.5-flash',
+};
 
 export function createProject(name: string): Project {
   const now = new Date().toISOString();
@@ -350,16 +372,53 @@ export function resetToSample(): AppData {
   return data;
 }
 
+export function getAiProvider(): AiProvider {
+  return localStorage.getItem(AI_PROVIDER_STORAGE) === 'gemini' ? 'gemini' : 'openai';
+}
+
+export function setAiProvider(provider: AiProvider): void {
+  localStorage.setItem(AI_PROVIDER_STORAGE, provider);
+}
+
+export function getProviderApiKey(provider: AiProvider): string {
+  return localStorage.getItem(provider === 'gemini' ? GEMINI_KEY_STORAGE : API_KEY_STORAGE) ?? '';
+}
+
+export function setProviderApiKey(provider: AiProvider, key: string): void {
+  const storageKey = provider === 'gemini' ? GEMINI_KEY_STORAGE : API_KEY_STORAGE;
+  if (key.trim()) {
+    localStorage.setItem(storageKey, key.trim());
+  } else {
+    localStorage.removeItem(storageKey);
+  }
+}
+
+export function getProviderModel(provider: AiProvider): string {
+  const storageKey = provider === 'gemini' ? GEMINI_MODEL_STORAGE : OPENAI_MODEL_STORAGE;
+  return localStorage.getItem(storageKey)?.trim() || DEFAULT_AI_MODELS[provider];
+}
+
+export function setProviderModel(provider: AiProvider, model: string): void {
+  const storageKey = provider === 'gemini' ? GEMINI_MODEL_STORAGE : OPENAI_MODEL_STORAGE;
+  const trimmed = model.trim();
+  if (trimmed && trimmed !== DEFAULT_AI_MODELS[provider]) {
+    localStorage.setItem(storageKey, trimmed);
+  } else {
+    localStorage.removeItem(storageKey);
+  }
+}
+
+export function getAiConfig(): AiConfig {
+  const provider = getAiProvider();
+  return { provider, apiKey: getProviderApiKey(provider), model: getProviderModel(provider) };
+}
+
 export function getApiKey(): string {
-  return localStorage.getItem(API_KEY_STORAGE) ?? '';
+  return getProviderApiKey('openai');
 }
 
 export function setApiKey(key: string): void {
-  if (key.trim()) {
-    localStorage.setItem(API_KEY_STORAGE, key.trim());
-  } else {
-    localStorage.removeItem(API_KEY_STORAGE);
-  }
+  setProviderApiKey('openai', key);
 }
 
 export function downloadBlob(blob: Blob, filename: string): void {

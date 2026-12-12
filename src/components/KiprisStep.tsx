@@ -1,28 +1,29 @@
 import { ExternalLink, Plus, Search, Trash2, Loader2, Wand2 } from 'lucide-react';
 import { useState } from 'react';
 import type { PriorArtRow, Project } from '@/types';
-import { generateKiprisQueries } from '@/lib/ai';
+import { generateKiprisQueries, type AiConfig } from '@/lib/ai';
+import { AI_PROVIDER_LABELS } from '@/lib/storage';
 
 interface Props {
   project: Project;
-  apiKey: string;
+  aiConfig: AiConfig;
   onChange: (patch: Partial<Project>) => void;
 }
 
-export default function KiprisStep({ project, apiKey, onChange }: Props) {
+export default function KiprisStep({ project, aiConfig, onChange }: Props) {
   const [loading, setLoading] = useState(false);
   const [newQuery, setNewQuery] = useState('');
   const [error, setError] = useState('');
 
   const generate = async () => {
-    if (!apiKey) {
-      setError('검색식 자동 생성은 OpenAI API 키가 있을 때 사용할 수 있습니다. 설정에서 키를 등록해 주세요.');
+    if (!aiConfig.apiKey) {
+      setError(`검색식 자동 생성은 ${AI_PROVIDER_LABELS[aiConfig.provider]} API 키가 있을 때 사용할 수 있습니다. 설정에서 키를 등록해 주세요.`);
       return;
     }
     setError('');
     setLoading(true);
     try {
-      const res = await generateKiprisQueries(apiKey, project.memo);
+      const res = await generateKiprisQueries(aiConfig, project.memo);
       const queries = res.text
         .split('\n')
         .map((l) => l.replace(/^[-*\d.\s]+/, '').trim())

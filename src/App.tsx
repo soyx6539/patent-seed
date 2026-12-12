@@ -14,7 +14,7 @@ import KiprisStep from '@/components/KiprisStep';
 import DraftStep from '@/components/DraftStep';
 import FilingStep from '@/components/FilingStep';
 import SchedulerTab from '@/components/SchedulerTab';
-import { exportBackup, getApiKey, loadData, saveData, createProject } from '@/lib/storage';
+import { AI_PROVIDER_LABELS, exportBackup, getAiConfig, loadData, saveData, createProject } from '@/lib/storage';
 import { STEP_LABELS, stepCompletion } from '@/lib/progress';
 import type { AppView } from '@/lib/views';
 import { EMPTY_DRAFT, type AppData, type Project } from '@/types';
@@ -32,7 +32,8 @@ export default function App() {
     () => data.projects.find((p) => p.id === data.activeProjectId) ?? data.projects[0] ?? null,
     [data],
   );
-  const apiKey = apiKeyVersion >= 0 ? getApiKey() : '';
+  const aiConfig = apiKeyVersion >= 0 ? getAiConfig() : getAiConfig();
+  const apiKey = aiConfig.apiKey;
   const updateProject = (id: string, patch: Partial<Project>) =>
     setData((d) => ({ ...d, projects: d.projects.map((p) => p.id === id ? { ...p, ...patch, updatedAt: new Date().toISOString() } : p) }));
   const onChangeActive = (patch: Partial<Project>) => { if (activeProject) updateProject(activeProject.id, patch); };
@@ -52,7 +53,7 @@ export default function App() {
     <div className="min-h-screen bg-slate-50 text-slate-900">
       <TopNav projects={data.projects} activeProject={activeProject} view={view} onNavigate={setView}
         onSelectProject={selectProject} onCreateProject={createAndOpen} onUpdateProject={updateProject}
-        demoMode={!apiKey} onOpenApiKey={openApiKey} />
+        demoMode={!apiKey} aiProviderLabel={AI_PROVIDER_LABELS[aiConfig.provider]} onOpenApiKey={openApiKey} />
       <main className="mx-auto max-w-5xl px-4 py-5 pb-24 sm:pb-16">
         {saveFailed && (
           <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
@@ -70,7 +71,7 @@ export default function App() {
         )}
         {view === 'help' && <HelpView />}
         {view === 'settings' && (
-          <SettingsView data={data} activeProject={activeProject} demoMode={!apiKey} onOpenApiKey={openApiKey}
+          <SettingsView data={data} activeProject={activeProject} demoMode={!apiKey} aiProviderLabel={AI_PROVIDER_LABELS[aiConfig.provider]} aiModel={aiConfig.model} onOpenApiKey={openApiKey}
             onImportData={() => setData(loadData())} onUpdateProject={updateProject} onDeleteProject={deleteProject} />
         )}
 
@@ -113,9 +114,9 @@ export default function App() {
             </div>
             <StepGuide step={step} />
             {step === 0 && <MemoSketchStep key={activeProject.id} project={activeProject} onChange={onChangeActive} />}
-            {step === 1 && <InterviewStep key={activeProject.id} project={activeProject} apiKey={apiKey} onChange={onChangeActive} />}
-            {step === 2 && <KiprisStep key={activeProject.id} project={activeProject} apiKey={apiKey} onChange={onChangeActive} />}
-            {step === 3 && <DraftStep key={activeProject.id} project={activeProject} apiKey={apiKey} onChange={onChangeActive} />}
+            {step === 1 && <InterviewStep key={activeProject.id} project={activeProject} aiConfig={aiConfig} onChange={onChangeActive} />}
+            {step === 2 && <KiprisStep key={activeProject.id} project={activeProject} aiConfig={aiConfig} onChange={onChangeActive} />}
+            {step === 3 && <DraftStep key={activeProject.id} project={activeProject} aiConfig={aiConfig} onChange={onChangeActive} />}
             {step === 4 && <FilingStep key={activeProject.id} project={activeProject} onChange={onChangeActive} />}
             <div className="mt-6 flex items-center justify-between border-t border-slate-200 pt-4">
               <button onClick={() => setStep((s) => Math.max(0, s - 1))} disabled={step === 0}
@@ -149,7 +150,7 @@ export default function App() {
           ))}
         </ul>
       </nav>
-      <ApiKeyModal open={apiKeyModal} onClose={() => setApiKeyModal(false)} />
+      <ApiKeyModal open={apiKeyModal} onClose={() => setApiKeyModal(false)} onSaved={() => setApiKeyVersion((v) => v + 1)} />
     </div>
   );
 }

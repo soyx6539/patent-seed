@@ -1,17 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import { Bot, HelpCircle, SkipForward, Send, Loader2, MessageSquarePlus, Sparkles } from 'lucide-react';
 import type { InterviewCategory, InterviewQA, Project } from '@/types';
-import { askNextQuestion, simplifyQuestion } from '@/lib/ai';
+import { askNextQuestion, simplifyQuestion, type AiConfig } from '@/lib/ai';
 
 interface Props {
   project: Project;
-  apiKey: string;
+  aiConfig: AiConfig;
   onChange: (patch: Partial<Project>) => void;
 }
 
 const CATEGORIES: InterviewCategory[] = ['문제', '구조', '동작', '실시예'];
 
-export default function InterviewStep({ project, apiKey, onChange }: Props) {
+export default function InterviewStep({ project, aiConfig, onChange }: Props) {
   const [current, setCurrent] = useState('');
   const [answer, setAnswer] = useState('');
   const [loading, setLoading] = useState(false);
@@ -32,7 +32,7 @@ export default function InterviewStep({ project, apiKey, onChange }: Props) {
     setLoading(true);
     try {
       const res = await askNextQuestion(
-        apiKey,
+        aiConfig,
         project.memo,
         history.map((i) => ({
           question: i.question,
@@ -73,7 +73,7 @@ export default function InterviewStep({ project, apiKey, onChange }: Props) {
     setLoading(true);
     try {
       const res = await simplifyQuestion(
-        apiKey,
+        aiConfig,
         project.memo,
         current,
         project.interview.map((i) => ({

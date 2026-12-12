@@ -11,11 +11,11 @@ interface Props {
   onSelectProject: (id: string) => void;
   onCreateProject: (name: string) => void;
   onUpdateProject: (id: string, patch: Partial<Project>) => void;
-  demoMode: boolean; onOpenApiKey: () => void;
+  demoMode: boolean; aiProviderLabel?: string; onOpenApiKey: () => void;
 }
 const STATUSES: ProjectStatus[] = ['작성 중', '제출 준비 완료', '출원 완료'];
 
-export default function TopNav({ projects, activeProject, view, onNavigate, onSelectProject, onCreateProject, onUpdateProject, demoMode, onOpenApiKey }: Props) {
+export default function TopNav({ projects, activeProject, view, onNavigate, onSelectProject, onCreateProject, onUpdateProject, demoMode, aiProviderLabel = 'AI', onOpenApiKey }: Props) {
   const [newOpen, setNewOpen] = useState(false);
   const [newName, setNewName] = useState('');
   const create = () => { if (newName.trim()) { onCreateProject(newName.trim()); setNewName(''); setNewOpen(false); } };
@@ -36,8 +36,8 @@ export default function TopNav({ projects, activeProject, view, onNavigate, onSe
         </nav>
         <div className="ml-auto flex items-center gap-1.5">
           <button onClick={() => setNewOpen((v) => !v)} aria-expanded={newOpen} className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"><Plus className="h-3.5 w-3.5" />새 프로젝트</button>
-          <button onClick={onOpenApiKey} className={`inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-semibold ${demoMode ? 'bg-amber-100 text-amber-800 hover:bg-amber-200' : 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'}`} title={demoMode ? '데모 모드 (API 키 없음)' : 'OpenAI API 키 연결됨'}>
-            <KeyRound className="h-3.5 w-3.5" />{demoMode ? '데모 모드' : 'API 키 연결됨'}
+          <button onClick={onOpenApiKey} className={`inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-semibold ${demoMode ? 'bg-amber-100 text-amber-800 hover:bg-amber-200' : 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'}`} title={demoMode ? `데모 모드 (${aiProviderLabel} API 키 없음)` : `${aiProviderLabel} API 키 연결됨`}>
+            <KeyRound className="h-3.5 w-3.5" />{demoMode ? '데모 모드' : `${aiProviderLabel} 연결됨`}
           </button>
         </div>
       </div>

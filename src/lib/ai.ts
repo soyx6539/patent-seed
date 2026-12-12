@@ -1,14 +1,35 @@
+import type { AiConfig } from '@/lib/storage';
+import { AI_PROVIDER_LABELS, DEFAULT_AI_MODELS } from '@/lib/storage';
+
 export interface AiResult {
   text: string;
   mock: boolean;
 }
 
-const MODEL = 'gpt-4o-mini';
+export type { AiConfig };
+
+type AiInput = AiConfig | string;
+
+function normalizeConfig(input: AiInput): AiConfig {
+  if (typeof input === 'string') {
+    return { provider: 'openai', apiKey: input, model: DEFAULT_AI_MODELS.openai };
+  }
+  return {
+    provider: input.provider === 'gemini' ? 'gemini' : 'openai',
+    apiKey: input.apiKey ?? '',
+    model: input.model?.trim() || DEFAULT_AI_MODELS[input.provider === 'gemini' ? 'gemini' : 'openai'],
+  };
+}
 
 interface CallOptions {
   maxTokens: number;
   temperature: number;
   timeoutMs: number;
+}
+
+interface Message {
+  role: string;
+  content: string;
 }
 
 function systemPrompt(): string {
@@ -21,57 +42,161 @@ function systemPrompt(): string {
   ].join('\n');
 }
 
-async function callOpenAI(
-  apiKey: string,
-  messages: { role: string; content: string }[],
-  options: CallOptions,
-): Promise<string> {
-  const controller = new AbortController();
-  const timeout = window.setTimeout(() => controller.abort(), options.timeoutMs);
+const TRUNCATED_MESSAGE = 'AI 응답이 길이 제한으로 잘렸습니다. 기존 내용은 변경하지 않았습니다.';
+
+function sanitizeErrorDetail(detail: string, apiKey: string): string {
+  const withoutKey = apiKey ? detail.split(apiKey).join('[키 숨김]') : detail;
+  return withoutKey.replace(/\s+/g, ' ').trim().slice(0, 200);
+}
+
+async function readErrorDetail(res: Response, apiKey: string): Promise<string> {
+  const body = await res.text().catch(() => '');
+  if (!body) return '';
   try {
-    const res = await fetch('https://api.openai.com/v1/chat/completions', {
+    const json = JSON.parse(body) as { error?: { message?: unknown } };
+    if (typeof json.error?.message === 'string') {
+      return sanitizeErrorDetail(json.error.message, apiKey);
+    }
+  } catch {
+    // Fall through to the raw body below.
+  }
+  return sanitizeErrorDetail(body, apiKey);
+}
+
+async function callOpenAI(
+  config: AiConfig,
+  messages: Message[],
+  options: CallOptions,
+  signal: AbortSignal,
+): Promise<string> {
+  const res = await fetch('https://api.openai.com/v1/chat/completions', {
+    method: 'POST',
+    signal,
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${config.apiKey}`,
+    },
+    body: JSON.stringify({
+      model: config.model,
+      messages,
+      temperature: options.temperature,
+      max_tokens: options.maxTokens,
+    }),
+  });
+  if (!res.ok) {
+    const detail = await readErrorDetail(res, config.apiKey);
+    throw new Error(`OpenAI API 오류 (${res.status})${detail ? ` ${detail}` : ''}`);
+  }
+  const json = await res.json();
+  if (json?.choices?.[0]?.finish_reason === 'length') {
+    throw new Error(TRUNCATED_MESSAGE);
+  }
+  const text = json?.choices?.[0]?.message?.content;
+  if (typeof text !== 'string' || !text.trim()) {
+    throw new Error('OpenAI 응답이 비어 있습니다.');
+  }
+  return text.trim();
+}
+
+async function callGemini(
+  config: AiConfig,
+  messages: Message[],
+  options: CallOptions,
+  signal: AbortSignal,
+): Promise<string> {
+  const systemText = messages
+    .filter((m) => m.role === 'system')
+    .map((m) => m.content)
+    .join('\n\n');
+  const contents = messages
+    .filter((m) => m.role !== 'system')
+    .map((m) => ({
+      role: m.role === 'assistant' ? 'model' : 'user',
+      parts: [{ text: m.content }],
+    }));
+  const body: Record<string, unknown> = {
+    contents,
+    generationConfig: {
+      temperature: options.temperature,
+      maxOutputTokens: options.maxTokens,
+    },
+  };
+  if (systemText) {
+    body.systemInstruction = { parts: [{ text: systemText }] };
+  }
+  const res = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(config.model)}:generateContent`,
+    {
       method: 'POST',
-      signal: controller.signal,
+      signal,
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${apiKey}`,
+        'x-goog-api-key': config.apiKey,
       },
-      body: JSON.stringify({
-        model: MODEL,
-        messages,
-        temperature: options.temperature,
-        max_tokens: options.maxTokens,
-      }),
-    });
-    if (!res.ok) {
-      const body = await res.text().catch(() => '');
-      throw new Error(`OpenAI API 오류 (${res.status}) ${body.slice(0, 200)}`);
-    }
-    const json = await res.json();
-    if (json?.choices?.[0]?.finish_reason === 'length') {
-      throw new Error('AI 응답이 길이 제한으로 잘렸습니다. 기존 내용은 변경하지 않았습니다.');
-    }
-    const text = json?.choices?.[0]?.message?.content;
-    if (typeof text !== 'string' || !text.trim()) {
-      throw new Error('OpenAI 응답이 비어 있습니다.');
-    }
-    return text.trim();
+      body: JSON.stringify(body),
+    },
+  );
+  if (!res.ok) {
+    const detail = await readErrorDetail(res, config.apiKey);
+    throw new Error(`Gemini API 오류 (${res.status})${detail ? ` ${detail}` : ''}`);
+  }
+  const json = await res.json();
+  const blockReason = json?.promptFeedback?.blockReason;
+  if (typeof blockReason === 'string' && blockReason) {
+    throw new Error(`Gemini가 안전 정책으로 응답을 차단했습니다 (${blockReason}). 입력 내용을 바꿔 다시 시도해 주세요.`);
+  }
+  const candidate = json?.candidates?.[0];
+  if (!candidate) {
+    throw new Error('Gemini 응답이 비어 있습니다. 모델 이름과 API 키를 확인해 주세요.');
+  }
+  if (candidate.finishReason === 'MAX_TOKENS') {
+    throw new Error(TRUNCATED_MESSAGE);
+  }
+  if (
+    typeof candidate.finishReason === 'string' &&
+    candidate.finishReason !== 'STOP' &&
+    candidate.finishReason !== 'FINISH_REASON_UNSPECIFIED'
+  ) {
+    throw new Error(`Gemini 응답이 완료되지 않았습니다 (${candidate.finishReason}). 기존 내용은 변경하지 않았습니다.`);
+  }
+  const parts = candidate.content?.parts;
+  const text = Array.isArray(parts)
+    ? parts.map((part: { text?: unknown }) => (typeof part.text === 'string' ? part.text : '')).join('')
+    : '';
+  if (!text.trim()) {
+    throw new Error('Gemini 응답이 비어 있습니다.');
+  }
+  return text.trim();
+}
+
+async function callAi(
+  input: AiInput,
+  messages: Message[],
+  options: CallOptions,
+): Promise<string> {
+  const config = normalizeConfig(input);
+  const controller = new AbortController();
+  const timeout = globalThis.setTimeout(() => controller.abort(), options.timeoutMs);
+  try {
+    return config.provider === 'gemini'
+      ? await callGemini(config, messages, options, controller.signal)
+      : await callOpenAI(config, messages, options, controller.signal);
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') {
-      throw new Error('AI 응답 시간이 초과됐습니다. 다시 시도해 주세요.');
+      throw new Error(`${AI_PROVIDER_LABELS[config.provider]} 응답 시간이 초과됐습니다. 다시 시도해 주세요.`);
     }
     throw error;
   } finally {
-    window.clearTimeout(timeout);
+    globalThis.clearTimeout(timeout);
   }
 }
 
 export async function askNextQuestion(
-  apiKey: string,
+  aiConfig: AiInput,
   memo: string,
   history: { question: string; answer: string; skipped: boolean }[],
 ): Promise<AiResult> {
-  if (!apiKey) return { text: mockQuestion(memo, history), mock: true };
+  if (!normalizeConfig(aiConfig).apiKey) return { text: mockQuestion(memo, history), mock: true };
   const messages: { role: string; content: string }[] = [
     { role: 'system', content: systemPrompt() },
     {
@@ -88,19 +213,19 @@ export async function askNextQuestion(
     },
   ];
   try {
-    return { text: await callOpenAI(apiKey, messages, { maxTokens: 500, temperature: 0.7, timeoutMs: 30_000 }), mock: false };
+    return { text: await callAi(aiConfig, messages, { maxTokens: 500, temperature: 0.7, timeoutMs: 30_000 }), mock: false };
   } catch {
     return { text: `[임시 질문] ${mockQuestion(memo, history)}`, mock: true };
   }
 }
 
 export async function simplifyQuestion(
-  apiKey: string,
+  aiConfig: AiInput,
   memo: string,
   question: string,
   history: { question: string; answer: string; skipped: boolean }[],
 ): Promise<AiResult> {
-  if (!apiKey) return { text: mockSimplification(question), mock: true };
+  if (!normalizeConfig(aiConfig).apiKey) return { text: mockSimplification(question), mock: true };
   const messages: { role: string; content: string }[] = [
     { role: 'system', content: systemPrompt() },
     {
@@ -110,19 +235,19 @@ export async function simplifyQuestion(
     },
   ];
   try {
-    return { text: await callOpenAI(apiKey, messages, { maxTokens: 500, temperature: 0.7, timeoutMs: 30_000 }), mock: false };
+    return { text: await callAi(aiConfig, messages, { maxTokens: 500, temperature: 0.7, timeoutMs: 30_000 }), mock: false };
   } catch {
     return { text: `[임시 질문] ${mockSimplification(question)}`, mock: true };
   }
 }
 
 export async function generateDraft(
-  apiKey: string,
+  aiConfig: AiInput,
   memo: string,
   interview: { category: string; question: string; answer: string; skipped: boolean }[],
   sketchLabels: string[],
 ): Promise<AiResult> {
-  if (!apiKey) return { text: '', mock: true };
+  if (!normalizeConfig(aiConfig).apiKey) return { text: '', mock: true };
   const messages: { role: string; content: string }[] = [
     {
       role: 'system',
@@ -144,15 +269,15 @@ export async function generateDraft(
         '## 발명의 명칭\n## 요약서\n## 청구범위\n(독립항 1과 종속항 2~3을 번호로)\n## 배경기술\n## 해결과제\n## 해결수단\n## 효과\n## 구체적 실시예\n## 도면의 간단한 설명',
     },
   ];
-  const text = await callOpenAI(apiKey, messages, { maxTokens: 4000, temperature: 0.3, timeoutMs: 90_000 });
+  const text = await callAi(aiConfig, messages, { maxTokens: 4000, temperature: 0.3, timeoutMs: 90_000 });
   return { text, mock: false };
 }
 
 export async function generateKiprisQueries(
-  apiKey: string,
+  aiConfig: AiInput,
   memo: string,
 ): Promise<AiResult> {
-  if (!apiKey) return { text: '', mock: true };
+  if (!normalizeConfig(aiConfig).apiKey) return { text: '', mock: true };
   const messages: { role: string; content: string }[] = [
     {
       role: 'system',
@@ -164,7 +289,7 @@ export async function generateKiprisQueries(
       content: `발명 메모: ${memo}\n\n위 발명과 유사한 선행기술을 찾기 위한 KIPRIS 검색식 3~5개를 한 줄씩 출력해라.`,
     },
   ];
-  const text = await callOpenAI(apiKey, messages, { maxTokens: 800, temperature: 0.3, timeoutMs: 45_000 });
+  const text = await callAi(aiConfig, messages, { maxTokens: 800, temperature: 0.3, timeoutMs: 45_000 });
   return { text, mock: false };
 }
 

@@ -20,7 +20,7 @@ export default function HelpView() {
       </section>
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <h2 className="flex items-center gap-2 font-bold text-slate-900"><KeyRound className="h-5 w-5 text-emerald-600" />API 키와 AI 사용</h2>
-        <p className="mt-2 text-sm leading-relaxed text-slate-600">API 키를 등록하면 인터뷰 질문, KIPRIS 검색식, 명세서 초안 생성 때 키와 발명 내용이 OpenAI로 전송돼요. 키는 이 브라우저에 저장되므로 공용 PC에서는 사용 후 삭제하는 게 좋아요. 키가 없어도 데모 모드로 흐름을 체험할 수 있어요.</p>
+        <p className="mt-2 text-sm leading-relaxed text-slate-600">OpenAI와 Gemini 중 사용할 AI를 골라 API 키를 등록할 수 있어요. 인터뷰 질문, KIPRIS 검색식, 명세서 초안 생성 때 키와 발명 내용이 선택한 제공자(OpenAI 또는 Google)로 전송돼요. 두 키를 모두 등록해 두고 바꿔 쓸 수 있고, 모델 이름도 설정에서 바꿀 수 있어요. 키는 이 브라우저에 평문으로 저장되며 JSON 백업에는 포함되지 않으므로, 공용 PC에서는 사용 후 삭제하는 게 좋아요. 키가 없어도 데모 모드로 흐름을 체험할 수 있어요.</p>
       </section>
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <h2 className="flex items-center gap-2 font-bold text-slate-900"><CalendarClock className="h-5 w-5 text-emerald-600" />기한 안내</h2>

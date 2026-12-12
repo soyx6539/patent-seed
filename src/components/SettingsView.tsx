@@ -4,13 +4,13 @@ import type { AppData, Project, ProjectStatus } from '@/types';
 import { exportBackup, importBackup, resetToSample } from '@/lib/storage';
 
 interface Props {
-  data: AppData; activeProject: Project | null; demoMode: boolean;
+  data: AppData; activeProject: Project | null; demoMode: boolean; aiProviderLabel?: string; aiModel?: string;
   onOpenApiKey: () => void; onImportData: () => void;
   onUpdateProject: (id: string, patch: Partial<Project>) => void;
   onDeleteProject: (id: string) => void;
 }
 const STATUSES: ProjectStatus[] = ['작성 중','제출 준비 완료','출원 완료'];
-export default function SettingsView({ data, activeProject, demoMode, onOpenApiKey, onImportData, onUpdateProject, onDeleteProject }: Props) {
+export default function SettingsView({ data, activeProject, demoMode, aiProviderLabel = 'AI', aiModel, onOpenApiKey, onImportData, onUpdateProject, onDeleteProject }: Props) {
   const [message, setMessage] = useState('');
   const handleImport = async (file: File | undefined) => {
     if (!file) return;
@@ -31,7 +31,7 @@ export default function SettingsView({ data, activeProject, demoMode, onOpenApiK
       </section>
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <h2 className="font-bold text-slate-900">AI 연결</h2>
-        <p className="mt-1 text-sm text-slate-600">{demoMode ? '현재 데모 모드예요. API 키를 등록하면 실제 AI 생성을 사용할 수 있어요.' : 'OpenAI API 키가 연결돼 있어요.'}</p>
+        <p className="mt-1 text-sm text-slate-600">{demoMode ? `현재 ${aiProviderLabel} 데모 모드예요. ${aiProviderLabel} API 키를 등록하면 실제 AI 생성을 사용할 수 있어요.` : `${aiProviderLabel} API 키가 연결돼 있어요${aiModel ? ` (모델: ${aiModel})` : ''}. OpenAI와 Gemini 중 골라 쓸 수 있어요.`}</p>
         <button onClick={onOpenApiKey} className="mt-3 inline-flex items-center gap-1.5 rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold hover:bg-slate-50"><KeyRound className="h-4 w-4" />API 키 설정 열기</button>
       </section>
       {activeProject && (
