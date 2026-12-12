@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { ImagePlus, Trash2, FileText } from 'lucide-react';
 import type { Project, Sketch } from '@/types';
 
@@ -7,45 +7,115 @@ interface Props {
   onChange: (patch: Partial<Project>) => void;
 }
 
+const MAX_SKETCHES = 10;
+const MAX_FILE_BYTES = 10 * 1024 * 1024;
+const MAX_TOTAL_DATA_URL_CHARS = 3_500_000;
+const MAX_IMAGE_DIMENSION = 1600;
+
 async function fileToDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onload = () => resolve(reader.result as string);
-    reader.onerror = reject;
+    reader.onload = () =>
+      typeof reader.result === 'string'
+        ? resolve(reader.result)
+        : reject(new Error('이미지를 읽지 못했습니다.'));
+    reader.onerror = () => reject(reader.error ?? new Error('이미지를 읽지 못했습니다.'));
     reader.readAsDataURL(file);
   });
 }
 
+async function compressImage(file: File): Promise<string> {
+  // Small vector sketches stay crisp; large raster photos are resized so a
+  // few phone photos cannot silently exhaust localStorage.
+  if (file.type === 'image/svg+xml') {
+    if (file.size > 500 * 1024) throw new Error('SVG 파일이 너무 큽니다(최대 500KB).');
+    return fileToDataUrl(file);
+  }
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const image = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error('이미지를 열지 못했습니다.'));
+      img.src = objectUrl;
+    });
+    const scale = Math.min(
+      1,
+      MAX_IMAGE_DIMENSION / Math.max(image.naturalWidth, image.naturalHeight),
+    );
+    const width = Math.max(1, Math.round(image.naturalWidth * scale));
+    const height = Math.max(1, Math.round(image.naturalHeight * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('이미지를 변환하지 못했습니다.');
+    context.fillStyle = '#ffffff';
+    context.fillRect(0, 0, width, height);
+    context.drawImage(image, 0, 0, width, height);
+    return canvas.toDataURL('image/jpeg', 0.82);
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
 export default function MemoSketchStep({ project, onChange }: Props) {
   const fileRef = useRef<HTMLInputElement>(null);
+  const [warning, setWarning] = useState('');
 
   const addFiles = async (files: FileList | null) => {
     if (!files) return;
     const next: Sketch[] = [...project.sketches];
-    let idx = next.length + 1;
+    const warnings: string[] = [];
+    let totalChars = next.reduce((sum, sketch) => sum + sketch.dataUrl.length, 0);
+    const usedNumbers = next
+      .map((sketch) => Number(sketch.label.replace(/[^0-9]/g, '')))
+      .filter((number) => Number.isFinite(number));
+    let nextNumber = (usedNumbers.length ? Math.max(...usedNumbers) : 0) + 1;
+
     for (const file of Array.from(files)) {
-      if (!file.type.startsWith('image/')) continue;
+      if (!file.type.startsWith('image/')) {
+        warnings.push(`${file.name}: 이미지 파일만 첨부할 수 있습니다.`);
+        continue;
+      }
+      if (next.length >= MAX_SKETCHES) {
+        warnings.push(`스케치는 최대 ${MAX_SKETCHES}장까지 첨부할 수 있습니다.`);
+        break;
+      }
+      if (file.size > MAX_FILE_BYTES) {
+        warnings.push(`${file.name}: 파일이 너무 큽니다(최대 10MB).`);
+        continue;
+      }
       try {
-        const dataUrl = await fileToDataUrl(file);
+        const dataUrl = await compressImage(file);
+        if (totalChars + dataUrl.length > MAX_TOTAL_DATA_URL_CHARS) {
+          warnings.push(
+            `${file.name}: 브라우저 저장 공간을 넘을 수 있어 추가하지 않았습니다. 기존 스케치를 줄여 주세요.`,
+          );
+          continue;
+        }
         next.push({
           id: crypto.randomUUID(),
-          label: `도 ${idx}`,
+          label: `도 ${nextNumber}`,
           name: file.name,
           dataUrl,
         });
-        idx++;
-      } catch {
-        // skip unreadable file
+        totalChars += dataUrl.length;
+        nextNumber += 1;
+      } catch (error) {
+        warnings.push(
+          `${file.name}: ${error instanceof Error ? error.message : '이미지를 추가하지 못했습니다.'}`,
+        );
       }
     }
-    onChange({ sketches: next });
+    setWarning(warnings.join(' '));
+    if (next.length !== project.sketches.length) onChange({ sketches: next });
   };
 
   const removeSketch = (id: string) => {
     onChange({
-      sketches: project.sketches
-        .filter((s) => s.id !== id)
-        .map((s, i) => ({ ...s, label: `도 ${i + 1}` })),
+      // Keep labels stable so references such as "도 2" in the draft do not move.
+      sketches: project.sketches.filter((s) => s.id !== id),
     });
   };
 
@@ -74,7 +144,7 @@ export default function MemoSketchStep({ project, onChange }: Props) {
             <ImagePlus className="h-5 w-5 text-emerald-600" />
             스케치 첨부
           </h2>
-          <span className="text-xs text-slate-400">이미지는 이 브라우저에만 저장됩니다</span>
+          <span className="text-xs text-slate-400">최대 {MAX_SKETCHES}장 · 자동 축소 · 이 브라우저에만 저장</span>
         </div>
         <input
           ref={fileRef}
@@ -83,7 +153,7 @@ export default function MemoSketchStep({ project, onChange }: Props) {
           multiple
           className="hidden"
           onChange={(e) => {
-            addFiles(e.target.files);
+            void addFiles(e.target.files);
             e.target.value = '';
           }}
         />
@@ -94,6 +164,11 @@ export default function MemoSketchStep({ project, onChange }: Props) {
           <ImagePlus className="h-4 w-4" />
           스케치 이미지 올리기
         </button>
+        {warning && (
+          <p role="alert" className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-800">
+            {warning}
+          </p>
+        )}
 
         {project.sketches.length > 0 && (
           <ul className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">

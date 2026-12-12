@@ -42,6 +42,7 @@ export interface Filing {
   applicationNumber: string;
   applicationDate: string; // yyyy-MM-dd
   feePaid: boolean;
+  examRequested?: boolean;
   completedSteps: Record<string, boolean>;
 }
 

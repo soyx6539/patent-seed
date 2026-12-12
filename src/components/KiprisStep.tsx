@@ -1,4 +1,4 @@
-import { ExternalLink, Plus, RefreshCw, Search, Trash2, Loader2, Wand2 } from 'lucide-react';
+import { ExternalLink, Plus, Search, Trash2, Loader2, Wand2 } from 'lucide-react';
 import { useState } from 'react';
 import type { PriorArtRow, Project } from '@/types';
 import { generateKiprisQueries } from '@/lib/ai';
@@ -12,18 +12,28 @@ interface Props {
 export default function KiprisStep({ project, apiKey, onChange }: Props) {
   const [loading, setLoading] = useState(false);
   const [newQuery, setNewQuery] = useState('');
+  const [error, setError] = useState('');
 
   const generate = async () => {
+    if (!apiKey) {
+      setError('검색식 자동 생성은 OpenAI API 키가 있을 때 사용할 수 있습니다. 설정에서 키를 등록해 주세요.');
+      return;
+    }
+    setError('');
     setLoading(true);
     try {
       const res = await generateKiprisQueries(apiKey, project.memo);
-      if (res.text) {
-        const queries = res.text
-          .split('\n')
-          .map((l) => l.replace(/^[-*\d.\s]+/, '').trim())
-          .filter((l) => l.length > 2);
-        onChange({ kiprisQueries: queries });
+      const queries = res.text
+        .split('\n')
+        .map((l) => l.replace(/^[-*\d.\s]+/, '').trim())
+        .filter((l) => l.length > 2);
+      if (queries.length === 0) {
+        setError('검색식을 만들지 못했습니다. 기존 검색식은 변경하지 않았습니다.');
+        return;
       }
+      onChange({ kiprisQueries: queries });
+    } catch (e) {
+      setError(`검색식 생성 실패: ${e instanceof Error ? e.message : '알 수 없는 오류'}`);
     } finally {
       setLoading(false);
     }
@@ -67,6 +77,11 @@ export default function KiprisStep({ project, apiKey, onChange }: Props) {
           <code className="rounded bg-slate-100 px-1">AND/OR/NOT</code> 조합
         </p>
 
+        {error && (
+          <p role="alert" className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-800">
+            {error}
+          </p>
+        )}
         <ul className="mt-3 space-y-2">
           {project.kiprisQueries.map((q, i) => (
             <li key={i} className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 p-2.5">

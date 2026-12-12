@@ -16,70 +16,95 @@ export default function InterviewStep({ project, apiKey, onChange }: Props) {
   const [answer, setAnswer] = useState('');
   const [loading, setLoading] = useState(false);
   const [started, setStarted] = useState(project.interview.length > 0);
+  const [simplifiedCurrent, setSimplifiedCurrent] = useState(false);
+  const requestRef = useRef(0);
+  const projectIdRef = useRef(project.id);
+  projectIdRef.current = project.id;
   const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }, [project.interview.length, current, loading]);
 
-  const pushQA = (qa: InterviewQA) =>
-    onChange({ interview: [...project.interview, qa] });
-
-  const startOrNext = async () => {
+  const startOrNext = async (history: InterviewQA[] = project.interview) => {
+    const requestId = ++requestRef.current;
+    const projectId = project.id;
     setLoading(true);
     try {
       const res = await askNextQuestion(
         apiKey,
         project.memo,
+        history.map((i) => ({
+          question: i.question,
+          answer: i.answer,
+          skipped: i.skipped,
+        })),
+      );
+      if (requestRef.current !== requestId || projectIdRef.current !== projectId) return;
+      setCurrent(res.text);
+      setSimplifiedCurrent(false);
+      setStarted(true);
+    } finally {
+      if (requestRef.current === requestId) setLoading(false);
+    }
+  };
+
+  const submitAnswer = () => {
+    if (!current.trim() || !answer.trim() || loading) return;
+    const qa: InterviewQA = {
+      id: crypto.randomUUID(),
+      category: guessCategory(project.interview.length),
+      question: current,
+      answer: answer.trim(),
+      skipped: false,
+      simplified: simplifiedCurrent,
+    };
+    const nextInterview = [...project.interview, qa];
+    onChange({ interview: nextInterview });
+    setCurrent('');
+    setAnswer('');
+    void startOrNext(nextInterview);
+  };
+
+  const onDontKnow = async () => {
+    if (!current.trim() || loading) return;
+    const requestId = ++requestRef.current;
+    const projectId = project.id;
+    setLoading(true);
+    try {
+      const res = await simplifyQuestion(
+        apiKey,
+        project.memo,
+        current,
         project.interview.map((i) => ({
           question: i.question,
           answer: i.answer,
           skipped: i.skipped,
         })),
       );
+      if (requestRef.current !== requestId || projectIdRef.current !== projectId) return;
       setCurrent(res.text);
-      setStarted(true);
+      setSimplifiedCurrent(true);
     } finally {
-      setLoading(false);
-    }
-  };
-
-  const submitAnswer = () => {
-    if (!current.trim()) return;
-    pushQA({
-      id: crypto.randomUUID(),
-      category: guessCategory(project.interview.length),
-      question: current,
-      answer: answer.trim(),
-      skipped: false,
-      simplified: false,
-    });
-    setCurrent('');
-    setAnswer('');
-    void startOrNext();
-  };
-
-  const onDontKnow = async () => {
-    setLoading(true);
-    try {
-      const res = await simplifyQuestion(apiKey, project.memo, current, []);
-      setCurrent(res.text);
-    } finally {
-      setLoading(false);
+      if (requestRef.current === requestId) setLoading(false);
     }
   };
 
   const onSkip = () => {
-    pushQA({
+    if (!current.trim() || loading) return;
+    const qa: InterviewQA = {
       id: crypto.randomUUID(),
       category: guessCategory(project.interview.length),
       question: current,
       answer: '',
       skipped: true,
-      simplified: false,
-    });
+      simplified: simplifiedCurrent,
+    };
+    const nextInterview = [...project.interview, qa];
+    onChange({ interview: nextInterview });
     setCurrent('');
-    void startOrNext();
+    setAnswer('');
+    void startOrNext(nextInterview);
   };
 
   return (
@@ -96,7 +121,7 @@ export default function InterviewStep({ project, apiKey, onChange }: Props) {
 
         {!started ? (
           <button
-            onClick={() => void startOrNext()}
+            onClick={() => void startOrNext(project.interview)}
             disabled={loading}
             className="mt-4 inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
           >
@@ -127,7 +152,8 @@ export default function InterviewStep({ project, apiKey, onChange }: Props) {
                 <div className="flex flex-wrap gap-2">
                   <button
                     onClick={submitAnswer}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
+                    disabled={!answer.trim()}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <Send className="h-4 w-4" /> 답변하기
                   </button>
@@ -166,7 +192,7 @@ export default function InterviewStep({ project, apiKey, onChange }: Props) {
                       qa.skipped ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-700'
                     }`}
                   >
-                    {qa.skipped ? '추가 확인 필요' : CATEGORIES[project.interview.indexOf(qa) % 4]}
+                    {qa.skipped ? '추가 확인 필요' : qa.category}
                   </span>
                 </div>
                 <p className="mt-1 text-sm whitespace-pre-wrap text-slate-800">

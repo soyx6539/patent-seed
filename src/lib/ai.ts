@@ -5,6 +5,12 @@ export interface AiResult {
 
 const MODEL = 'gpt-4o-mini';
 
+interface CallOptions {
+  maxTokens: number;
+  temperature: number;
+  timeoutMs: number;
+}
+
 function systemPrompt(): string {
   return [
     '당신은 한국 특허 명세서 작성을 돕는 친절한 인터뷰어입니다.',
@@ -15,30 +21,49 @@ function systemPrompt(): string {
   ].join('\n');
 }
 
-async function callOpenAI(apiKey: string, messages: { role: string; content: string }[]): Promise<string> {
-  const res = await fetch('https://api.openai.com/v1/chat/completions', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${apiKey}`,
-    },
-    body: JSON.stringify({
-      model: MODEL,
-      messages,
-      temperature: 0.7,
-      max_tokens: 500,
-    }),
-  });
-  if (!res.ok) {
-    const body = await res.text().catch(() => '');
-    throw new Error(`OpenAI API 오류 (${res.status}) ${body.slice(0, 200)}`);
+async function callOpenAI(
+  apiKey: string,
+  messages: { role: string; content: string }[],
+  options: CallOptions,
+): Promise<string> {
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), options.timeoutMs);
+  try {
+    const res = await fetch('https://api.openai.com/v1/chat/completions', {
+      method: 'POST',
+      signal: controller.signal,
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model: MODEL,
+        messages,
+        temperature: options.temperature,
+        max_tokens: options.maxTokens,
+      }),
+    });
+    if (!res.ok) {
+      const body = await res.text().catch(() => '');
+      throw new Error(`OpenAI API 오류 (${res.status}) ${body.slice(0, 200)}`);
+    }
+    const json = await res.json();
+    if (json?.choices?.[0]?.finish_reason === 'length') {
+      throw new Error('AI 응답이 길이 제한으로 잘렸습니다. 기존 내용은 변경하지 않았습니다.');
+    }
+    const text = json?.choices?.[0]?.message?.content;
+    if (typeof text !== 'string' || !text.trim()) {
+      throw new Error('OpenAI 응답이 비어 있습니다.');
+    }
+    return text.trim();
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') {
+      throw new Error('AI 응답 시간이 초과됐습니다. 다시 시도해 주세요.');
+    }
+    throw error;
+  } finally {
+    window.clearTimeout(timeout);
   }
-  const json = await res.json();
-  const text = json?.choices?.[0]?.message?.content;
-  if (typeof text !== 'string' || !text.trim()) {
-    throw new Error('OpenAI 응답이 비어 있습니다.');
-  }
-  return text.trim();
 }
 
 export async function askNextQuestion(
@@ -63,8 +88,8 @@ export async function askNextQuestion(
     },
   ];
   try {
-    return { text: await callOpenAI(apiKey, messages), mock: false };
-  } catch (e) {
+    return { text: await callOpenAI(apiKey, messages, { maxTokens: 500, temperature: 0.7, timeoutMs: 30_000 }), mock: false };
+  } catch {
     return { text: `[임시 질문] ${mockQuestion(memo, history)}`, mock: true };
   }
 }
@@ -81,12 +106,12 @@ export async function simplifyQuestion(
     {
       role: 'user',
       content:
-        `발명 메모: ${memo || '(아직 없음)'}\n\n직전 질문: ${question}\n\n이 질문이 어렵다고 느꼈다. 더 작은 선택형 질문이나 더 쉬운 질문 하나로 쪼개어 출력해라. 질문 문장만 출력해라.`,
+        `발명 메모: ${memo || '(아직 없음)'}\n\n지금까지의 질문과 답:\n${history.map((h) => `Q: ${h.question}\nA: ${h.answer || '(건너뜀)'}`).join('\n')}\n\n직전 질문: ${question}\n\n이 질문이 어렵다고 느꼈다. 더 작은 선택형 질문이나 더 쉬운 질문 하나로 쪼개어 출력해라. 질문 문장만 출력해라.`,
     },
   ];
   try {
-    return { text: await callOpenAI(apiKey, messages), mock: false };
-  } catch (e) {
+    return { text: await callOpenAI(apiKey, messages, { maxTokens: 500, temperature: 0.7, timeoutMs: 30_000 }), mock: false };
+  } catch {
     return { text: `[임시 질문] ${mockSimplification(question)}`, mock: true };
   }
 }
@@ -119,7 +144,7 @@ export async function generateDraft(
         '## 발명의 명칭\n## 요약서\n## 청구범위\n(독립항 1과 종속항 2~3을 번호로)\n## 배경기술\n## 해결과제\n## 해결수단\n## 효과\n## 구체적 실시예\n## 도면의 간단한 설명',
     },
   ];
-  const text = await callOpenAI(apiKey, messages);
+  const text = await callOpenAI(apiKey, messages, { maxTokens: 4000, temperature: 0.3, timeoutMs: 90_000 });
   return { text, mock: false };
 }
 
@@ -139,7 +164,7 @@ export async function generateKiprisQueries(
       content: `발명 메모: ${memo}\n\n위 발명과 유사한 선행기술을 찾기 위한 KIPRIS 검색식 3~5개를 한 줄씩 출력해라.`,
     },
   ];
-  const text = await callOpenAI(apiKey, messages);
+  const text = await callOpenAI(apiKey, messages, { maxTokens: 800, temperature: 0.3, timeoutMs: 45_000 });
   return { text, mock: false };
 }
 
@@ -161,5 +186,5 @@ function mockQuestion(
 }
 
 function mockSimplification(question: string): string {
-  return `조금 쉽게 다시 물어볼게요. 다음 중 지금 상황에 가까운 것은 어느 쪽인가요?\n1) 아직 아이디어가 구체화되지 않았어요\n2) 아이디어는 있는데 말로 설명하기 어려워요\n(해당 번호나 자유롭게 답해주세요)`;
+  return `조금 쉽게 다시 물어볼게요. (${question}) 다음 중 지금 상황에 가까운 것은 어느 쪽인가요?\n1) 아직 아이디어가 구체화되지 않았어요\n2) 아이디어는 있는데 말로 설명하기 어려워요\n(해당 번호나 자유롭게 답해주세요)`;
 }

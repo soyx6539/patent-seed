@@ -37,7 +37,20 @@ export default function DraftStep({ project, apiKey, onChange }: Props) {
         })),
         project.sketches.map((s) => s.label),
       );
-      if (res.text) applyGeneratedDraft(res.text);
+      if (!res.text) {
+        alert('AI 응답이 비어 있어 기존 초안을 변경하지 않았습니다.');
+        return;
+      }
+      const hasExisting = Object.values(draft).some((value) =>
+        Array.isArray(value) ? value.some((item) => item.trim()) : value.trim(),
+      );
+      if (
+        hasExisting &&
+        !window.confirm('AI 초안을 적용할까요? 비어 있는 AI 섹션은 기존 내용을 유지합니다.')
+      ) {
+        return;
+      }
+      applyGeneratedDraft(res.text);
     } catch (e) {
       alert(`초안 생성 실패: ${e instanceof Error ? e.message : '알 수 없는 오류'}`);
     } finally {
@@ -47,33 +60,48 @@ export default function DraftStep({ project, apiKey, onChange }: Props) {
 
   const applyGeneratedDraft = (text: string) => {
     const pick = (header: string, nextHeaders: string[]): string => {
-      const pattern = new RegExp(`##\\s*${header}\\s*\\n([\\s\\S]*?)(?=##\\s*(?:${nextHeaders.join('|')})|$)`, 'i');
+      const pattern = new RegExp(
+        `##\\s*${header}\\s*\\n([\\s\\S]*?)(?=##\\s*(?:${nextHeaders.join('|')})|$)`,
+        'i',
+      );
       const m = text.match(pattern);
       return m ? m[1].trim() : '';
     };
+    const keep = (generated: string, existing: string) => generated.trim() || existing;
     const claimsBlock = pick('청구범위', ['배경기술', '발명의 설명', '도면']);
-    const claimLines = claimsBlock
-      .split('\n')
-      .map((l) => l.trim())
-      .filter(Boolean);
-    const independent =
-      claimLines.find((l) => l.startsWith('1')) ?? claimLines[0] ?? '';
-    const dependents = claimLines
-      .filter((l) => l !== independent && /^(2|3)[.．)]/.test(l))
-      .slice(0, 3);
-    while (dependents.length < 2) dependents.push('');
+    const claims: string[] = [];
+    for (const rawLine of claimsBlock.split('\n')) {
+      const line = rawLine.trim();
+      if (!line) continue;
+      if (/^\d+[.．)]\s*/.test(line)) {
+        claims.push(line);
+      } else if (claims.length > 0) {
+        claims[claims.length - 1] += `\n${line}`;
+      }
+    }
+    const generatedIndependent = claims.find((claim) => /^1[.．)]/.test(claim)) ?? '';
+    const generatedDependents = claims.filter((claim) => !/^1[.．)]/.test(claim));
+    const dependentClaims =
+      generatedDependents.length > 0
+        ? generatedDependents
+        : draft.dependentClaims.length > 0
+          ? draft.dependentClaims
+          : ['', ''];
 
     setDraft({
-      title: pick('발명의 명칭', ['요약서', '청구범위']) || draft.title,
-      summary: pick('요약서', ['청구범위', '배경기술', '발명의 설명']),
-      independentClaim: independent,
-      dependentClaims: [dependents[0] ?? '', dependents[1] ?? ''],
-      background: pick('배경기술', ['해결과제', '해결수단', '효과']),
-      problem: pick('해결과제', ['해결수단', '효과', '구체적 실시예']),
-      solution: pick('해결수단', ['효과', '구체적 실시예', '도면']),
-      effect: pick('효과', ['구체적 실시예', '도면']),
-      embodiment: pick('구체적 실시예', ['도면의 간단한 설명', '도면']),
-      figureBrief: pick('도면의 간단한 설명', ['발명의 명칭', '요약서']),
+      title: keep(pick('발명의 명칭', ['요약서', '청구범위']), draft.title),
+      summary: keep(pick('요약서', ['청구범위', '배경기술', '발명의 설명']), draft.summary),
+      independentClaim: keep(generatedIndependent, draft.independentClaim),
+      dependentClaims,
+      background: keep(pick('배경기술', ['해결과제', '해결수단', '효과']), draft.background),
+      problem: keep(pick('해결과제', ['해결수단', '효과', '구체적 실시예']), draft.problem),
+      solution: keep(pick('해결수단', ['효과', '구체적 실시예', '도면']), draft.solution),
+      effect: keep(pick('효과', ['구체적 실시예', '도면']), draft.effect),
+      embodiment: keep(pick('구체적 실시예', ['도면의 간단한 설명', '도면']), draft.embodiment),
+      figureBrief: keep(
+        pick('도면의 간단한 설명', ['발명의 명칭', '요약서']),
+        draft.figureBrief,
+      ),
     });
   };
 

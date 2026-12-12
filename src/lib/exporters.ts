@@ -1,5 +1,5 @@
 import type { Project } from '@/types';
-import { addDays, addMonths, addYears, todayISO, toISODate } from '@/lib/dates';
+import { addDays, addMonths, addYears, toISODate } from '@/lib/dates';
 import { downloadBlob } from '@/lib/storage';
 
 export interface Deadline {
@@ -8,6 +8,7 @@ export interface Deadline {
   date: string;
   description: string;
   warn?: string;
+  completed?: boolean;
 }
 
 export function getDeadlines(filing: Project['filing']): Deadline[] {
@@ -19,6 +20,7 @@ export function getDeadlines(filing: Project['filing']): Deadline[] {
       label: '출원료 납부 기한',
       date: addDays(d, 1),
       description: '출원일 다음 날까지 납부해야 합니다.',
+      completed: filing.feePaid,
     },
     {
       key: 'open',
@@ -32,6 +34,7 @@ export function getDeadlines(filing: Project['filing']): Deadline[] {
       date: addYears(d, 3),
       description: '미청구 시 취하 간주됩니다. 반드시 기한 내 심사청구 하세요.',
       warn: '미청구 시 취하 간주',
+      completed: Boolean(filing.examRequested),
     },
   ];
 }
@@ -53,7 +56,7 @@ export function buildIcs(project: Project): string {
     'PRODID:-//PatentSeed//Self Filing Scheduler//KO',
     'CALSCALE:GREGORIAN',
   ];
-  getDeadlines(project.filing).forEach((dl, i) => {
+  getDeadlines(project.filing).forEach((dl) => {
     lines.push(
       'BEGIN:VEVENT',
       `UID:${project.id}-${dl.key}@patentseed`,
@@ -61,7 +64,7 @@ export function buildIcs(project: Project): string {
       `DTSTART;VALUE=DATE:${icsDate(dl.date)}`,
       `DTEND;VALUE=DATE:${icsDate(addDays(dl.date, 1))}`,
       `SUMMARY:${escapeIcs(`[특허] ${project.name} - ${dl.label}`)}`,
-      `DESCRIPTION:${escapeIcs(`${dl.description}${dl.warn ? ` (${dl.warn})` : ''} | 출원번호: ${project.filing.applicationNumber || '미등록'}`)}`,
+      `DESCRIPTION:${escapeIcs(`${dl.description}${dl.warn ? ` (${dl.warn})` : ''} | 앱 계산값이므로 특허로에서 최종 기한을 확인하세요. 주말·공휴일 보정은 반영되지 않았습니다. | 출원번호: ${project.filing.applicationNumber || '미등록'}`)}`,
       'BEGIN:VALARM',
       'TRIGGER:-P7D',
       'ACTION:DISPLAY',
@@ -81,7 +84,7 @@ export function downloadIcs(project: Project): void {
 export function buildMarkdown(p: Project): string {
   const d = p.draft;
   const deps = d.dependentClaims
-    .map((c, i) => c.trim())
+    .map((c) => c.trim())
     .filter(Boolean)
     .join('\n\n');
   return [

@@ -36,8 +36,12 @@ export default function SchedulerTab({ project, onChange, onBack }: Props) {
           계산합니다. 심사청구 기한을 놓치면 특허가 <strong>취하 간주</strong>되니 반드시 기억해
           두세요.
         </p>
+        <p className="mt-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-800">
+          아래 날짜는 앱 계산값입니다. 주말·공휴일 보정과 우선권 등 특수 사정은 반영되지 않았으니,
+          최종 기한은 특허로에서 반드시 확인해 주세요.
+        </p>
 
-        <div className="mt-4 grid gap-3 sm:grid-cols-3">
+        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div>
             <label className="text-xs font-bold text-slate-500">출원번호</label>
             <input
@@ -70,6 +74,20 @@ export default function SchedulerTab({ project, onChange, onBack }: Props) {
               {filing.feePaid ? '납부 완료' : '납부 전'}
             </button>
           </div>
+          <div>
+            <label className="text-xs font-bold text-slate-500">심사청구</label>
+            <button
+              onClick={() => setFiling({ examRequested: !filing.examRequested })}
+              aria-pressed={Boolean(filing.examRequested)}
+              className={`mt-1 w-full rounded-xl border px-3 py-2 text-sm font-semibold ${
+                filing.examRequested
+                  ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
+                  : 'border-slate-300 text-slate-600 hover:bg-slate-50'
+              }`}
+            >
+              {filing.examRequested ? '심사청구 완료' : '심사청구 전'}
+            </button>
+          </div>
         </div>
       </section>
 
@@ -77,7 +95,7 @@ export default function SchedulerTab({ project, onChange, onBack }: Props) {
         <section className="space-y-3">
           {deadlines.map((d) => {
             const days = daysUntil(d.date);
-            const overdue = days !== null && days < 0;
+            const overdue = !d.completed && days !== null && days < 0;
             return (
               <div
                 key={d.key}
@@ -88,7 +106,7 @@ export default function SchedulerTab({ project, onChange, onBack }: Props) {
                 <div>
                   <p className="flex items-center gap-2 font-semibold text-slate-900">
                     {d.label}
-                    {d.warn && (
+                    {d.warn && !d.completed && (
                       <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-bold text-rose-700">
                         <AlertTriangle className="h-3 w-3" /> {d.warn}
                       </span>
@@ -104,7 +122,7 @@ export default function SchedulerTab({ project, onChange, onBack }: Props) {
                       overdue ? 'bg-rose-600' : 'bg-emerald-600'
                     }`}
                   >
-                    {days === null ? '-' : ddayLabel(days)}
+                    {d.completed ? '완료' : days === null ? '-' : ddayLabel(days)}
                   </span>
                 </div>
               </div>
