@@ -45,10 +45,11 @@ export default function App() {
   };
   const deleteProjects = (ids: string[]) => setData((d) => {
     const remaining = d.projects.filter((p) => !ids.includes(p.id));
-    if (remaining.length === 0) {
-      const fresh = createProject('새 프로젝트');
-      return { projects: [fresh], activeProjectId: fresh.id };
-    }
+    // Deleting every project leaves a genuinely empty list. Auto-creating
+    // a replacement "새 프로젝트" made it look like deletion had failed
+    // (the count stayed at 1), so the empty state is shown instead and
+    // the user creates a project explicitly when they want one.
+    if (remaining.length === 0) return { projects: [], activeProjectId: null };
     return {
       projects: remaining,
       activeProjectId: d.activeProjectId && remaining.some((p) => p.id === d.activeProjectId)
@@ -66,7 +67,7 @@ export default function App() {
       <main className="mx-auto max-w-5xl px-4 py-5 pb-24 sm:pb-16">
         {saveFailed && (
           <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
-            <p><strong>저장에 실패했어요.</strong> 브라우저 저장 공간이 부족할 수 있습니다. 스케치를 줄이거나 지금 백업을 내려받아 주세요.</p>
+            <p><strong>저장에 실패했어요.</strong> 브라우저 저장 공간이 부족하거나 이 화면에서 저장이 막혀 있을 수 있어요. 이 상태에서는 새로고침하면 변경(삭제 포함)이 사라질 수 있으니, 지금 JSON 백업을 내려받아 주세요.</p>
             <button onClick={() => exportBackup(data)} className="shrink-0 rounded-xl bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-700">JSON 백업 다운로드</button>
           </div>
         )}

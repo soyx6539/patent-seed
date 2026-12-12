@@ -37,7 +37,9 @@ export default function Dashboard({ data, activeProject, demoMode, onSelectProje
     const ids = pendingDelete.map((p) => p.id);
     onDeleteProjects(ids);
     setSelectedIds((cur) => cur.filter((id) => !ids.includes(id)));
-    setMessage(`프로젝트 ${ids.length}개를 삭제했어요.`);
+    setMessage(ids.length >= data.projects.length
+      ? `프로젝트 ${ids.length}개를 모두 삭제했어요. 내 프로젝트가 비어 있어요.`
+      : `프로젝트 ${ids.length}개를 삭제했어요.`);
     setPendingDelete(null);
   };
   const nearest = nearestDeadline(data.projects);
@@ -82,7 +84,8 @@ export default function Dashboard({ data, activeProject, demoMode, onSelectProje
           <label className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-slate-300 px-3 py-2 text-sm font-medium hover:bg-slate-50"><Upload className="h-4 w-4" />백업 가져오기<input type="file" accept="application/json,.json" className="hidden" onChange={(e) => { void handleImport(e.target.files?.[0]); e.target.value = ''; }} /></label>
           <button onClick={onOpenApiKey} className="inline-flex items-center gap-1 rounded-xl border border-slate-300 px-3 py-2 text-sm font-medium hover:bg-slate-50"><KeyRound className="h-4 w-4" />{demoMode ? 'API 키 등록 (현재 데모)' : 'API 키 설정'}</button>
         </div>
-        {message && <p role="status" className="mt-2 text-xs text-slate-600">{message}</p>}
+        {demoMode && <p className="mt-2 text-xs text-slate-500">데모 모드는 AI 생성에만 해당해요. 프로젝트 만들기·삭제·저장은 키가 없어도 그대로 동작해요.</p>}
+        {message && <p role="status" className="mt-2 text-xs font-semibold text-emerald-700">{message}</p>}
       </section>
 
       <section aria-label="프로젝트 목록">
@@ -109,7 +112,10 @@ export default function Dashboard({ data, activeProject, demoMode, onSelectProje
           )}
         </div>
         {data.projects.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-slate-500">아직 프로젝트가 없어요. 위에서 새 프로젝트를 만들어 시작해 보세요.</div>
+          <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-slate-500">
+            <p className="font-semibold text-slate-700">내 프로젝트가 비어 있어요.</p>
+            <p className="mt-1 text-sm">삭제한 프로젝트는 자동으로 다시 생기지 않아요. 위의 빠른 작업에서 새 프로젝트를 만들어 시작해 보세요.</p>
+          </div>
         ) : (
           <ul className="grid gap-3 sm:grid-cols-2">
             {data.projects.map((p) => {

@@ -258,7 +258,13 @@ export function normalizeAppData(raw: unknown): AppData | null {
     seen.add(project.id);
     return [project];
   });
-  if (projects.length === 0) return null;
+  // An explicitly empty list is an intentional state (the user deleted
+  // every project), not corruption: keep it empty instead of reseeding
+  // the sample project on the next load. A non-empty list where every
+  // entry is invalid is still treated as corrupt (null).
+  if (projects.length === 0) {
+    return raw.projects.length === 0 ? { projects: [], activeProjectId: null } : null;
+  }
   const activeProjectId =
     typeof raw.activeProjectId === 'string' && seen.has(raw.activeProjectId)
       ? raw.activeProjectId
@@ -315,10 +321,23 @@ export function saveData(data: AppData): boolean {
   }
 }
 
+// Some embedded/preview contexts block localStorage access entirely
+// (getItem itself throws). Reads fall back to defaults and writes are
+// best-effort there; project data save failure is surfaced by saveData.
+function safeGet(key: string): string | null {
+  try { return localStorage.getItem(key); } catch { return null; }
+}
+function safeSet(key: string, value: string): void {
+  try { localStorage.setItem(key, value); } catch { /* surfaced elsewhere */ }
+}
+function safeRemove(key: string): void {
+  try { localStorage.removeItem(key); } catch { /* ignore */ }
+}
+
 export function downloadRawBackup(): void {
   const raw =
-    localStorage.getItem(STORAGE_KEY) ??
-    localStorage.getItem(`${STORAGE_KEY}:corrupt-backup`) ??
+    safeGet(STORAGE_KEY) ??
+    safeGet(`${STORAGE_KEY}:corrupt-backup`) ??
     '{}';
   downloadBlob(
     new Blob([raw], { type: 'application/json' }),
@@ -327,7 +346,7 @@ export function downloadRawBackup(): void {
 }
 
 export function clearStoredData(): void {
-  localStorage.removeItem(STORAGE_KEY);
+  safeRemove(STORAGE_KEY);
 }
 
 export function exportBackup(data: AppData): void {
@@ -345,8 +364,8 @@ export function importBackup(json: string): AppData {
     throw new Error('올바른 백업 파일이 아닙니다.');
   }
   const imported = normalizeAppData(parsed);
-  if (!imported) {
-    throw new Error('올바른 백업 파일이 아닙니다.');
+  if (!imported || imported.projects.length === 0) {
+    throw new Error('가져올 프로젝트가 없는 백업 파일입니다.');
   }
   const current = loadData();
   const existingIds = new Set(current.projects.map((p) => p.id));
@@ -373,38 +392,38 @@ export function resetToSample(): AppData {
 }
 
 export function getAiProvider(): AiProvider {
-  return localStorage.getItem(AI_PROVIDER_STORAGE) === 'gemini' ? 'gemini' : 'openai';
+  return safeGet(AI_PROVIDER_STORAGE) === 'gemini' ? 'gemini' : 'openai';
 }
 
 export function setAiProvider(provider: AiProvider): void {
-  localStorage.setItem(AI_PROVIDER_STORAGE, provider);
+  safeSet(AI_PROVIDER_STORAGE, provider);
 }
 
 export function getProviderApiKey(provider: AiProvider): string {
-  return localStorage.getItem(provider === 'gemini' ? GEMINI_KEY_STORAGE : API_KEY_STORAGE) ?? '';
+  return safeGet(provider === 'gemini' ? GEMINI_KEY_STORAGE : API_KEY_STORAGE) ?? '';
 }
 
 export function setProviderApiKey(provider: AiProvider, key: string): void {
   const storageKey = provider === 'gemini' ? GEMINI_KEY_STORAGE : API_KEY_STORAGE;
   if (key.trim()) {
-    localStorage.setItem(storageKey, key.trim());
+    safeSet(storageKey, key.trim());
   } else {
-    localStorage.removeItem(storageKey);
+    safeRemove(storageKey);
   }
 }
 
 export function getProviderModel(provider: AiProvider): string {
   const storageKey = provider === 'gemini' ? GEMINI_MODEL_STORAGE : OPENAI_MODEL_STORAGE;
-  return localStorage.getItem(storageKey)?.trim() || DEFAULT_AI_MODELS[provider];
+  return safeGet(storageKey)?.trim() || DEFAULT_AI_MODELS[provider];
 }
 
 export function setProviderModel(provider: AiProvider, model: string): void {
   const storageKey = provider === 'gemini' ? GEMINI_MODEL_STORAGE : OPENAI_MODEL_STORAGE;
   const trimmed = model.trim();
   if (trimmed && trimmed !== DEFAULT_AI_MODELS[provider]) {
-    localStorage.setItem(storageKey, trimmed);
+    safeSet(storageKey, trimmed);
   } else {
-    localStorage.removeItem(storageKey);
+    safeRemove(storageKey);
   }
 }
 
